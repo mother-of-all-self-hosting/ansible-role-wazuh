@@ -63,13 +63,17 @@ What it does not prove:
 
 ## Scenarios
 
-Currently one testing scenario is available.
+Currently these testing scenarios are available:
 
 ### `default`
 
 The whole role: manager, indexer, dashboard and the certificate generator, with Traefik labels, agent enrollment, a remote agent configuration, a custom rule, custom integrations, additional volumes, extra container arguments and a custom `ossec.conf` XPath replacement.
 
 Nearly every value the scenario sets differs from the role's own default, so that a value observed on the running stack can be told apart from one the container image or the role default produced.
+
+### `default-stale-container`
+
+Tests that the indexer, the manager and the dashboard are still considered to need a restart when their configuration changed, but the services were not restarted afterwards (e.g. because a previous run failed midway).
 
 ## Running
 
