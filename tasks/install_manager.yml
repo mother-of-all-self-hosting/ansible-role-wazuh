@@ -168,9 +168,9 @@
       {{
         wazuh_manager_config_result.changed | default(false)
         or wazuh_manager_env_result.changed | default(false)
-        or wazuh_manager_systemd_service_result.changed | default(false)
         or wazuh_manager_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_manager_container_image_pull_result_command.changed | default(false)
+        or wazuh_manager_systemd_service_result.changed | default(false)
         or wazuh_manager_container_stale | bool
       }}
 

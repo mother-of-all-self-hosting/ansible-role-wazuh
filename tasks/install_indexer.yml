@@ -17,6 +17,15 @@
     - "{{ wazuh_data_path }}/indexer/data"
     - "{{ wazuh_data_path }}/indexer/config"
 
+- name: Ensure Wazuh indexer environment file is installed
+  ansible.builtin.template:
+    src: "{{ role_path }}/templates/indexer/env.j2"
+    dest: "{{ wazuh_base_path }}/indexer.env"
+    mode: "0600"
+    owner: root
+    group: root
+  register: wazuh_indexer_env_result
+
 - name: Ensure vm.max_map_count is set for OpenSearch
   ansible.posix.sysctl:
     name: vm.max_map_count
@@ -41,15 +50,6 @@
     owner: "{{ wazuh_uid }}"
     group: "{{ wazuh_gid }}"
   register: wazuh_indexer_internal_users_result
-
-- name: Ensure Wazuh indexer environment file is installed
-  ansible.builtin.template:
-    src: "{{ role_path }}/templates/indexer/env.j2"
-    dest: "{{ wazuh_base_path }}/indexer.env"
-    mode: "0600"
-    owner: root
-    group: root
-  register: wazuh_indexer_env_result
 
 - name: Ensure Wazuh indexer container image is pulled via community.docker.docker_image_pull
   when: devture_systemd_docker_base_container_image_pull_method == 'ansible-module'
@@ -103,12 +103,12 @@
   ansible.builtin.set_fact:
     wazuh_indexer_restart_necessary: >-
       {{
-        wazuh_indexer_opensearch_yml_result.changed | default(false)
+        wazuh_indexer_env_result.changed | default(false)
+        or wazuh_indexer_opensearch_yml_result.changed | default(false)
         or wazuh_indexer_internal_users_result.changed | default(false)
-        or wazuh_indexer_env_result.changed | default(false)
-        or wazuh_indexer_systemd_service_result.changed | default(false)
         or wazuh_indexer_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_indexer_container_image_pull_result_command.changed | default(false)
+        or wazuh_indexer_systemd_service_result.changed | default(false)
         or wazuh_indexer_container_stale | bool
       }}
 

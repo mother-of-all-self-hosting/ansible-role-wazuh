@@ -19,6 +19,15 @@
     - "{{ wazuh_data_path }}/dashboard/data/config"
     - "{{ wazuh_data_path }}/dashboard/custom"
 
+- name: Ensure Wazuh dashboard environment file is installed
+  ansible.builtin.template:
+    src: "{{ role_path }}/templates/dashboard/env.j2"
+    dest: "{{ wazuh_base_path }}/dashboard.env"
+    mode: "0600"
+    owner: root
+    group: root
+  register: wazuh_dashboard_env_result
+
 - name: Ensure Wazuh dashboard opensearch_dashboards.yml is installed
   ansible.builtin.copy:
     content: "{{ wazuh_dashboard_opensearch_dashboards_yml | to_nice_yaml(indent=2) }}"
@@ -36,15 +45,6 @@
     owner: "{{ wazuh_uid }}"
     group: "{{ wazuh_gid }}"
   register: wazuh_dashboard_wazuh_yml_result
-
-- name: Ensure Wazuh dashboard environment file is installed
-  ansible.builtin.template:
-    src: "{{ role_path }}/templates/dashboard/env.j2"
-    dest: "{{ wazuh_base_path }}/dashboard.env"
-    mode: "0600"
-    owner: root
-    group: root
-  register: wazuh_dashboard_env_result
 
 - name: Ensure Wazuh dashboard labels file is installed
   ansible.builtin.template:
@@ -108,13 +108,13 @@
   ansible.builtin.set_fact:
     wazuh_dashboard_restart_necessary: >-
       {{
-        wazuh_dashboard_opensearch_yml_result.changed | default(false)
+        wazuh_dashboard_env_result.changed | default(false)
+        or wazuh_dashboard_opensearch_yml_result.changed | default(false)
         or wazuh_dashboard_wazuh_yml_result.changed | default(false)
-        or wazuh_dashboard_env_result.changed | default(false)
         or wazuh_dashboard_labels_result.changed | default(false)
-        or wazuh_dashboard_systemd_service_result.changed | default(false)
         or wazuh_dashboard_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_dashboard_container_image_pull_result_command.changed | default(false)
+        or wazuh_dashboard_systemd_service_result.changed | default(false)
         or wazuh_dashboard_container_stale | bool
       }}
 
