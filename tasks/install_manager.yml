@@ -147,6 +147,21 @@
     enabled: true
     daemon_reload: true
 
+- name: Determine whether Wazuh manager container is stale
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/util/determine_container_staleness.yml"
+  vars:
+    wazuh_container_staleness_identifier: "{{ wazuh_manager_identifier }}"
+    wazuh_container_staleness_image: "{{ wazuh_manager_container_image }}"
+    # `ossec.conf` is left out: the image's entrypoint rewrites it (`sed -i`) on every start,
+    # so it is always newer than the container.
+    wazuh_container_staleness_files:
+      - "{{ wazuh_base_path }}/manager.env"
+      - "{{ devture_systemd_docker_base_systemd_path }}/{{ wazuh_manager_identifier }}.service"
+
+- name: Remember whether Wazuh manager container is stale
+  ansible.builtin.set_fact:
+    wazuh_manager_container_stale: "{{ wazuh_container_staleness_container_stale | bool }}"
+
 - name: Determine whether Wazuh manager needs a restart
   ansible.builtin.set_fact:
     wazuh_manager_restart_necessary: >-
@@ -156,6 +171,7 @@
         or wazuh_manager_systemd_service_result.changed | default(false)
         or wazuh_manager_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_manager_container_image_pull_result_command.changed | default(false)
+        or wazuh_manager_container_stale | bool
       }}
 
 - name: Notify about Wazuh manager needing restart

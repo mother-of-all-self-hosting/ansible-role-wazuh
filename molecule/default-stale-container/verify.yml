@@ -1,0 +1,154 @@
+# SPDX-FileCopyrightText: 2026 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2026 spatterlight
+# SPDX-FileCopyrightText: 2026 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Run the default scenario's Wazuh verification before making changes
+  ansible.builtin.import_playbook: ../default/verify.yml
+
+# A container's configuration (environment variables, labels, etc.) is frozen at creation time.
+#
+# This scenario emulates a run which changed the configuration of every Wazuh component (indexer, manager, dashboard),
+# but did not get to restart their services (e.g. because it failed midway).
+#
+# It then verifies that:
+# - subsequent runs still consider a restart necessary, even though the configuration files no longer change
+# - running in check mode works and does not restart anything
+# - once the service manager restarts the services, the containers are no longer considered stale
+- name: Verify Wazuh recovers from stale containers
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    wazuh_stale_container_names:
+      - wazuh-indexer
+      - wazuh-manager
+      - wazuh-dashboard
+
+  tasks:
+    - name: Retrieve the original Wazuh container IDs
+      ansible.builtin.command:
+        cmd: docker inspect --type=container --format={{ '{{' }}.Id{{ '}}' }} {{ wazuh_stale_container_names | join(' ') }}
+      register: wazuh_original_container_ids
+      changed_when: false
+
+    # An extra label changes each component's systemd unit.
+    - name: Change the Wazuh configuration
+      ansible.builtin.set_fact:
+        wazuh_indexer_container_extra_arguments: "{{ wazuh_indexer_container_extra_arguments | default([]) + ['--label=molecule.stale-container=indexer'] }}"
+        wazuh_manager_container_extra_arguments: "{{ wazuh_manager_container_extra_arguments | default([]) + ['--label=molecule.stale-container=manager'] }}"
+        wazuh_dashboard_container_extra_arguments_custom: "{{ wazuh_dashboard_container_extra_arguments_custom | default([]) + ['--label=molecule.stale-container=dashboard'] }}"
+
+    - name: Apply the changed configuration without restarting Wazuh
+      ansible.builtin.include_role:
+        name: "{{ role_name }}"
+        public: true
+      loop:
+        - com.devture.ansible.role.playbook_help
+        - com.devture.ansible.role.systemd_docker_base
+      loop_control:
+        loop_var: role_name
+
+    - name: Install Wazuh with the changed configuration
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        public: true
+
+    - name: Assert that a restart of every Wazuh component is considered necessary
+      ansible.builtin.assert:
+        that:
+          - wazuh_indexer_restart_necessary | bool
+          - wazuh_manager_restart_necessary | bool
+          - wazuh_dashboard_restart_necessary | bool
+        fail_msg: "A Wazuh component restart is not considered necessary, even though its configuration changed"
+
+    - name: Install Wazuh again, without any configuration changes
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        public: true
+
+    - name: Assert that a restart of every Wazuh component is still considered necessary
+      ansible.builtin.assert:
+        that:
+          - wazuh_indexer_restart_necessary | bool
+          - wazuh_indexer_container_stale | bool
+          - wazuh_manager_restart_necessary | bool
+          - wazuh_manager_container_stale | bool
+          - wazuh_dashboard_restart_necessary | bool
+          - wazuh_dashboard_container_stale | bool
+        fail_msg: >-
+          A Wazuh component restart is no longer considered necessary,
+          even though the running container was created from an older configuration
+
+    - name: Install Wazuh again, in check mode
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        public: true
+        apply:
+          check_mode: true
+
+    - name: Assert that a restart of every Wazuh component is still considered necessary in check mode
+      ansible.builtin.assert:
+        that:
+          - wazuh_indexer_restart_necessary | bool
+          - wazuh_indexer_container_stale | bool
+          - wazuh_manager_restart_necessary | bool
+          - wazuh_manager_container_stale | bool
+          - wazuh_dashboard_restart_necessary | bool
+          - wazuh_dashboard_container_stale | bool
+        fail_msg: "A Wazuh component restart is not considered necessary in check mode, even though the running container is stale"
+
+    - name: Assert that the original Wazuh containers are still running
+      ansible.builtin.command:
+        cmd: docker inspect --type=container --format={{ '{{' }}.Id{{ '}}' }} {{ wazuh_stale_container_names | join(' ') }}
+      register: wazuh_container_ids
+      changed_when: false
+      failed_when: wazuh_container_ids.stdout != wazuh_original_container_ids.stdout
+
+    # Emulates the service manager, which restarts services that are considered to need a restart.
+    - name: Restart Wazuh services, because a restart is considered necessary
+      ansible.builtin.systemd_service:
+        name: "{{ item.service }}"
+        state: restarted
+        daemon_reload: true
+      when: item.restart_necessary | bool
+      loop:
+        - service: wazuh-indexer.service
+          restart_necessary: "{{ wazuh_indexer_restart_necessary }}"
+        - service: wazuh-manager.service
+          restart_necessary: "{{ wazuh_manager_restart_necessary }}"
+        - service: wazuh-dashboard.service
+          restart_necessary: "{{ wazuh_dashboard_restart_necessary }}"
+
+    - name: Retrieve the new Wazuh container IDs
+      ansible.builtin.command:
+        cmd: docker inspect --type=container --format={{ '{{' }}.Id{{ '}}' }} {{ wazuh_stale_container_names | join(' ') }}
+      register: wazuh_new_container_ids
+      changed_when: false
+
+    - name: Assert that every Wazuh component was restarted
+      ansible.builtin.assert:
+        that: wazuh_new_container_ids.stdout_lines | intersect(wazuh_original_container_ids.stdout_lines) | length == 0
+        fail_msg: "Not every Wazuh container was recreated"
+
+    - name: Install Wazuh again, after the restart
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        public: true
+
+    - name: Assert that a restart of no Wazuh component is considered necessary any longer
+      ansible.builtin.assert:
+        that:
+          - not wazuh_indexer_container_stale | bool
+          - not wazuh_indexer_restart_necessary | bool
+          - not wazuh_manager_container_stale | bool
+          - not wazuh_manager_restart_necessary | bool
+          - not wazuh_dashboard_container_stale | bool
+          - not wazuh_dashboard_restart_necessary | bool
+        fail_msg: "A Wazuh component restart is considered necessary, even though the running container is up to date"
+
+- name: Run the default scenario's Wazuh verification after the restart
+  ansible.builtin.import_playbook: ../default/verify.yml
