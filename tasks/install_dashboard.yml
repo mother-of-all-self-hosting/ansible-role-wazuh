@@ -88,6 +88,22 @@
     enabled: true
     daemon_reload: true
 
+- name: Determine whether Wazuh dashboard container is stale
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/util/determine_container_staleness.yml"
+  vars:
+    wazuh_container_staleness_identifier: "{{ wazuh_dashboard_identifier }}"
+    wazuh_container_staleness_image: "{{ wazuh_dashboard_container_image }}"
+    wazuh_container_staleness_files:
+      - "{{ wazuh_data_path }}/dashboard/config/opensearch_dashboards.yml"
+      - "{{ wazuh_data_path }}/dashboard/data/config/wazuh.yml"
+      - "{{ wazuh_base_path }}/dashboard.env"
+      - "{{ wazuh_base_path }}/dashboard.labels"
+      - "{{ devture_systemd_docker_base_systemd_path }}/{{ wazuh_dashboard_identifier }}.service"
+
+- name: Remember whether Wazuh dashboard container is stale
+  ansible.builtin.set_fact:
+    wazuh_dashboard_container_stale: "{{ wazuh_container_staleness_container_stale | bool }}"
+
 - name: Determine whether Wazuh dashboard needs a restart
   ansible.builtin.set_fact:
     wazuh_dashboard_restart_necessary: >-
@@ -99,6 +115,7 @@
         or wazuh_dashboard_systemd_service_result.changed | default(false)
         or wazuh_dashboard_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_dashboard_container_image_pull_result_command.changed | default(false)
+        or wazuh_dashboard_container_stale | bool
       }}
 
 - name: Notify about Wazuh dashboard needing restart
