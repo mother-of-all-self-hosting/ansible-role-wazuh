@@ -36,6 +36,13 @@
     - wazuh_indexer_admin_password_salt
     - wazuh_indexer_kibanaserver_password_salt
 
+- name: Fail if Wazuh architecture is not supported
+  ansible.builtin.fail:
+    msg: >-
+      Your configuration specifies a CPU architecture (`{{ wazuh_architecture }}`) which is not currently supported.
+      This Wazuh role also does not support self-building yet, so it's not possible to make use of it.
+  when: "wazuh_architecture not in ['amd64', 'arm64']"
+
 - name: Fail if required manager API password is not set
   ansible.builtin.fail:
     msg: "wazuh_manager_api_password must be set when wazuh_manager_enabled is true"

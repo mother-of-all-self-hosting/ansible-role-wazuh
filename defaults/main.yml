@@ -22,6 +22,8 @@ wazuh_identifier: wazuh
 # renovate: datasource=docker depName=wazuh/wazuh-manager
 wazuh_version: "4.14.11"
 
+wazuh_architecture: amd64
+
 wazuh_base_path: "/{{ wazuh_identifier }}"
 wazuh_data_path: "{{ wazuh_base_path }}/data"
 wazuh_certs_path: "{{ wazuh_base_path }}/certs"
