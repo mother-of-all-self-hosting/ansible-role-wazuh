@@ -58,7 +58,7 @@ Here is a synopsis of what a successful run proves. Check the scenario itself fo
 What it does not prove:
 
 - Upgrade works
-- An agent can actually enrol
+- An agent can actually enroll
 - The rules and integrations do anything
 
 ## Scenarios
