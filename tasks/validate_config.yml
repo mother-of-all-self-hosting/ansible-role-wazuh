@@ -19,6 +19,7 @@
     - { "old": "wazuh_dashboard_container_image_force_pull", "new": "<removed> (the new community.docker.docker_image_pull module handles this natively)" }
     - { "old": "wazuh_indexer_container_image_force_pull", "new": "<removed> (the new community.docker.docker_image_pull module handles this natively)" }
     - { "old": "wazuh_manager_container_image_force_pull", "new": "<removed> (the new community.docker.docker_image_pull module handles this natively)" }
+    - { "old": "wazuh_http_header_x_xss_protection", "new": "<removed> (delete this deprecated X-XSS-Protection setting)" }
 
 - name: Fail if wazuh_version is not a valid semver string
   ansible.builtin.fail:
