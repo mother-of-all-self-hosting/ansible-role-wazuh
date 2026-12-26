@@ -43,7 +43,6 @@ repos:
     rev: v2.4.2
     hooks:
       - id: codespell
-        exclude: 'files/wazuh-migrate-identity\.py'
   - repo: https://codeberg.org/fsfe/reuse-tool  # https://reuse.software/dev/#pre-commit-hook
     rev: v6.2.0
     hooks:

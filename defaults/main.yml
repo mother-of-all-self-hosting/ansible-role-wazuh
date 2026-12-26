@@ -63,29 +63,13 @@ wazuh_manager_container_image_registry_prefix_upstream: "{{ wazuh_manager_contai
 wazuh_manager_container_image_registry_prefix_upstream_default: docker.io/
 
 # Specify how the container publishes its HTTPS port for agents (as defined by `wazuh_manager_agent_https_port`).
-# Wazuh 5.x agents use it for both enrollment and events.
+# Agents use it for both enrollment and events.
 #
 # Takes an "<ip>:<port>" or "<port>" value (e.g. "127.0.0.1:1517"), or empty string to not expose.
 wazuh_manager_agent_https_host_bind_port: ""
 
 # The port number in the container
 wazuh_manager_agent_https_port: 1517
-
-# Specify how the container publishes its events port for Wazuh 4.x agents (as defined by `wazuh_manager_agent_port`).
-#
-# Takes an "<ip>:<port>" or "<port>" value (e.g. "127.0.0.1:1514"), or empty string to not expose.
-wazuh_manager_agent_host_bind_port: ""
-
-# The port number in the container
-wazuh_manager_agent_port: 1514
-
-# Specify how the container publishes its enrollment port for Wazuh 4.x agents (as defined by `wazuh_manager_authd_port`).
-#
-# Takes an "<ip>:<port>" or "<port>" value (e.g. "127.0.0.1:1515"), or empty string to not expose.
-wazuh_manager_authd_host_bind_port: ""
-
-# The port number in the container
-wazuh_manager_authd_port: 1515
 
 # Specify how the container publishes its REST API port (as defined by `wazuh_manager_api_port`).
 #
@@ -495,7 +479,7 @@ wazuh_dashboard_restart_necessary: false
 
 # The names and IP addresses at which agents reach the manager.
 #
-# Wazuh 5.x agents refuse to connect if the one they use is missing here.
+# Agents refuse to connect if the one they use is missing here.
 wazuh_manager_agent_certificate_names: "{{ [wazuh_hostname] if wazuh_hostname else [] }}"
 
 # How long the certificates are valid
@@ -542,13 +526,9 @@ wazuh_certs_list:
 
 ########################################################################
 #                                                                      #
-# agent enrollment                                                     #
+# agent configuration                                                  #
 #                                                                      #
 ########################################################################
-
-# Set to a non-empty string (at least 16 characters) to enable password-based enrollment of Wazuh 4.x agents.
-# Wazuh 5.x agents enroll with a token instead.
-wazuh_enrollment_password: ""
 
 # What contents the agent.conf file of the `default` group should have, a mechanism to configure agents remotely.
 # If empty, the file is not managed by this role.
@@ -565,26 +545,6 @@ wazuh_agent_conf: ""
 
 ########################################################################
 #                                                                      #
-# /agent enrollment                                                    #
-#                                                                      #
-########################################################################
-
-########################################################################
-#                                                                      #
-# upgrading from Wazuh 4.x                                             #
-#                                                                      #
-########################################################################
-
-# The Wazuh 4.x version whose container image `upgrade-wazuh` reads the old data with.
-# It can read the data of any 4.14 version.
-wazuh_upgrade_v4_version: "4.14.12"
-wazuh_upgrade_v4_manager_container_image: "{{ wazuh_manager_container_image_registry_prefix }}wazuh/wazuh-manager:{{ wazuh_upgrade_v4_version }}"
-
-wazuh_upgrade_data_backup_path: "{{ wazuh_data_path }}-auto-upgrade-backup"
-wazuh_upgrade_certs_backup_path: "{{ wazuh_certs_path }}-auto-upgrade-backup"
-
-########################################################################
-#                                                                      #
-# /upgrading from Wazuh 4.x                                            #
+# /agent configuration                                                 #
 #                                                                      #
 ########################################################################

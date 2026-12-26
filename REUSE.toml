@@ -21,11 +21,3 @@ path = [
 ]
 SPDX-FileCopyrightText = "NONE"
 SPDX-License-Identifier = "CC0-1.0"
-
-# Upstream Wazuh files
-[[annotations]]
-path = [
-    "files/wazuh-migrate-identity.py"
-]
-SPDX-FileCopyrightText = "Wazuh Inc."
-SPDX-License-Identifier = "GPL-2.0-only"
