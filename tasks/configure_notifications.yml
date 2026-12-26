@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Fail if configuring Wazuh notifications in check mode
+  ansible.builtin.fail:
+    msg: Configuring Wazuh notifications does not support check mode.
+  when: ansible_check_mode
+
+- name: Fail if there are no Wazuh notifications to configure
+  ansible.builtin.fail:
+    msg: You need to define `wazuh_indexer_notification_channels` or `wazuh_indexer_alerting_monitors`.
+  when: (wazuh_indexer_notification_channels + wazuh_indexer_alerting_monitors) | length == 0
+
+- name: Configure Wazuh notifications
+  vars:
+    url: https://localhost:9200/_plugins
+    curl: >-
+      {{ devture_systemd_docker_base_host_command_docker }} exec -i {{ wazuh_indexer_identifier }}
+      curl --fail-with-body -ksS -H 'Content-Type: application/json'
+      --cert /usr/share/wazuh-indexer/config/certs/admin.pem --key /usr/share/wazuh-indexer/config/certs/admin-key.pem
+  block:
+    - name: List the Wazuh notification channels
+      ansible.builtin.command:
+        cmd: "{{ curl }} {{ url }}/_notifications/channels"
+      register: wazuh_notification_channels_list_result
+      changed_when: false
+
+    - name: Ensure the Wazuh notification channels are configured
+      vars:
+        exists: "{{ item.config_id in (wazuh_notification_channels_list_result.stdout | from_json).channel_list | map(attribute='config_id') }}"
+      ansible.builtin.command:
+        cmd: "{{ curl }} -d @- -X {{ 'PUT' if exists else 'POST' }} {{ (url + '/_notifications/configs' + ('/' + item.config_id if exists else '')) | quote }}"
+        stdin: "{{ item | to_json }}"
+      register: wazuh_notification_channels_result
+      changed_when: true
+      failed_when: false
+      no_log: true
+      with_items: "{{ wazuh_indexer_notification_channels }}"
+
+    - name: Fail if a Wazuh notification channel could not be configured
+      vars:
+        failures: "{{ wazuh_notification_channels_result.results | rejectattr('rc', 'equalto', 0) }}"
+      ansible.builtin.fail:
+        msg: "Could not configure the notification channel `{{ failures[0].item.config_id }}`: {{ failures[0].stdout or failures[0].stderr }}"
+      when: failures | length > 0
+
+    - name: List the Wazuh alerting monitors
+      ansible.builtin.command:
+        cmd: "{{ curl }} -d @- {{ url }}/_alerting/monitors/_search"
+        stdin: "{{ {'size': 1000, 'query': {'exists': {'field': 'monitor'}}} | to_json }}"
+      register: wazuh_alerting_monitors_list_result
+      changed_when: false
+
+    - name: Ensure the Wazuh alerting monitors are configured
+      vars:
+        monitors: "{{ (wazuh_alerting_monitors_list_result.stdout | from_json).hits.hits }}"
+        id: "{{ monitors | selectattr('_source.name', 'equalto', item.name) | map(attribute='_id') | first | default('') }}"
+      ansible.builtin.command:
+        cmd: "{{ curl }} -d @- -X {{ 'PUT' if id else 'POST' }} {{ url }}/_alerting/monitors{{ '/' + id if id else '' }}"
+        stdin: "{{ item | to_json }}"
+      changed_when: true
+      with_items: "{{ wazuh_indexer_alerting_monitors }}"
+      loop_control:
+        label: "{{ item.name }}"
