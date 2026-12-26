@@ -83,7 +83,6 @@ provisioner:
 
         # Agent enrollment and remote agent configuration.
         wazuh_manager_agent_https_host_bind_port: "127.0.0.1:1599"
-        wazuh_enrollment_password: eHpdDqve4PdYlmEtcLRnWzP2yEVDGMv3oUKlwsVrev81EQxHD2Rpm37HfDCnuk2X
 
         wazuh_agent_conf: |
           <agent_config os="Linux">

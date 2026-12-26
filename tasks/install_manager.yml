@@ -95,23 +95,6 @@
     - {src: credentials.env.j2, dest: manager-credentials.env}
   register: wazuh_manager_env_result
 
-- name: Ensure Wazuh agent enrollment password file is present
-  when: wazuh_enrollment_password | length > 0
-  ansible.builtin.copy:
-    content: "{{ wazuh_enrollment_password }}"
-    dest: "{{ wazuh_data_path }}/manager/etc/authd.pass"
-    mode: "0640"
-    owner: "{{ wazuh_uid }}"
-    group: "{{ wazuh_gid }}"
-  register: wazuh_manager_authd_pass_present_result
-
-- name: Ensure Wazuh agent enrollment password file is absent
-  when: wazuh_enrollment_password | length == 0
-  ansible.builtin.file:
-    path: "{{ wazuh_data_path }}/manager/etc/authd.pass"
-    state: absent
-  register: wazuh_manager_authd_pass_absent_result
-
 - name: Ensure Wazuh manager systemd service is installed
   ansible.builtin.template:
     src: "{{ role_path }}/templates/systemd/wazuh-manager.service.j2"
@@ -149,8 +132,6 @@
       {{
         wazuh_manager_config_result.changed | default(false)
         or wazuh_manager_env_result.changed | default(false)
-        or wazuh_manager_authd_pass_present_result.changed | default(false)
-        or wazuh_manager_authd_pass_absent_result.changed | default(false)
         or wazuh_certs_certificates_result.changed | default(false)
         or wazuh_manager_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_manager_container_image_pull_result_command.changed | default(false)

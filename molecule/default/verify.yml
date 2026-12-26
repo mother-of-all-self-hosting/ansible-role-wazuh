@@ -291,6 +291,7 @@
             that:
               - running_config.global.agents_disconnection_time == '33m'
               - running_config.auth.use_password | bool
+              - not running_config.remote.legacy.enabled | bool
               - not running_config['vulnerability-detection'].enabled | bool
               - running_config.indexer.hosts == ['https://wazuh.indexer:9200']
               - running_config.cluster.node_name == 'manager'
@@ -303,7 +304,6 @@
           register: wazuh_molecule_manager_files
           changed_when: false
           loop:
-            - /etc/wazuh-manager/authd.pass
             - /etc/wazuh-manager/shared/default/agent.conf
             - /molecule-extra/manager-marker.txt
 
@@ -312,15 +312,13 @@
             contents: "{{ dict(wazuh_molecule_manager_files.results | map(attribute='item') | zip(wazuh_molecule_manager_files.results | map(attribute='stdout'))) }}"
           ansible.builtin.assert:
             that:
-              - contents['/etc/wazuh-manager/authd.pass'] | trim == wazuh_enrollment_password
               - "'/var/log/molecule-9f2c41.log' in contents['/etc/wazuh-manager/shared/default/agent.conf']"
               - "'molecule-manager-marker-9f2c41' in contents['/molecule-extra/manager-marker.txt']"
             fail_msg: "A manager-side file the role installs is missing or wrong: {{ contents }}"
             success_msg: >-
-              The enrollment password, the remote agent configuration
-              and the additional volume all reached the manager container
+              The remote agent configuration and the additional volume reached the manager container
 
-        # Wazuh 5.x agents refuse a manager whose certificate does not have the name they connect to.
+        # Agents refuse a manager whose certificate does not have the name they connect to.
         - name: Verify the certificate that the Wazuh manager presents to agents
           ansible.builtin.command:
             cmd: >-

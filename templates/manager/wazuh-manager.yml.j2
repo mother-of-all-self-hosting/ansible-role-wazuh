@@ -17,12 +17,6 @@ remote:
     certificate: /etc/wazuh-manager/certs/remoted.pem
     key: /etc/wazuh-manager/certs/remoted-key.pem
     ca_certificate: /etc/wazuh-manager/certs/root-ca.pem
-  legacy:
-    enabled: true
-    port: {{ wazuh_manager_agent_port }}
-    protocol: tcp
-    local_ip: 0.0.0.0
-    queue_size: 131072
   agents:
     allow_higher_versions: false
 
@@ -39,14 +33,9 @@ indexer:
 
 auth:
   disabled: false
-  port: {{ wazuh_manager_authd_port }}
   use_source_ip: false
   purge: true
-  use_password: {{ (wazuh_enrollment_password | length > 0) | to_json }}
-  ciphers: TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256
-  ssl_verify_host: false
-  ssl_manager_cert: /etc/wazuh-manager/certs/remoted.pem
-  ssl_manager_key: /etc/wazuh-manager/certs/remoted-key.pem
+  use_password: true
 
 cluster:
   name: wazuh

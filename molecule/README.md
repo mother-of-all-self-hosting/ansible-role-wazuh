@@ -51,12 +51,10 @@ Here is a synopsis of what a successful run proves. Check the scenario itself fo
 - The dashboard reached the indexer, and its links have the path prefix
 - The certificate that the manager presents to agents is valid for the configured hostname
 - The Traefik labels, the additional volumes and the extra container arguments are real
-- Agents, groups and API users survive an upgrade from Wazuh 4.x
 
 What it does not prove:
 
 - An agent can actually enroll
-- The restored agents can connect
 
 ## Scenarios
 
@@ -73,10 +71,6 @@ Nearly every value the scenario sets differs from the role's own default, so tha
 ### `default-stale-container`
 
 Tests that the indexer, the manager and the dashboard are still considered to need a restart when their configuration changed, but the services were not restarted afterwards (e.g. because a previous run failed midway).
-
-### `upgrade`
-
-Installs Wazuh 4.x with an earlier release of this role, and creates agents, groups and an API user in it. It then tests that the current role refuses to install over it, that `upgrade-wazuh` moves everything, and that an interrupted upgrade can be resumed.
 
 ## Running
 

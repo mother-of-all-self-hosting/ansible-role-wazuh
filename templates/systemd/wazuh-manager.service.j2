@@ -46,12 +46,6 @@ ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} create \
       {% if wazuh_manager_agent_https_host_bind_port %}
       -p {{ wazuh_manager_agent_https_host_bind_port }}:{{ wazuh_manager_agent_https_port }}/tcp \
       {% endif %}
-      {% if wazuh_manager_agent_host_bind_port %}
-      -p {{ wazuh_manager_agent_host_bind_port }}:{{ wazuh_manager_agent_port }}/tcp \
-      {% endif %}
-      {% if wazuh_manager_authd_host_bind_port %}
-      -p {{ wazuh_manager_authd_host_bind_port }}:{{ wazuh_manager_authd_port }}/tcp \
-      {% endif %}
       {% if wazuh_manager_api_host_bind_port %}
       -p {{ wazuh_manager_api_host_bind_port }}:{{ wazuh_manager_api_port }}/tcp \
       {% endif %}

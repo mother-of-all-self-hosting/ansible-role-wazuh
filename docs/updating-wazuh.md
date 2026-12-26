@@ -37,11 +37,7 @@ docker run --rm --entrypoint=cat docker.io/wazuh/wazuh-manager:<version> /etc/wa
 
 Run it for the old and the new version, and port the differences to `templates/manager/wazuh-manager.yml.j2`.
 
-## Step 3 — Compare the migration tool
-
-`files/wazuh-migrate-identity.py` is an unmodified copy of [upstream's](https://github.com/wazuh/wazuh/blob/main/tools/migration/wazuh-migrate-identity.py). Replace it with the one from the new version's tag. `tasks/upgrade_wazuh.yml` and `tasks/upgrade_wazuh_import.yml` rely on its exit codes and some of its messages.
-
-## Step 4 — Verify
+## Step 3 — Verify
 
 ```sh
 just prek-run-on-all

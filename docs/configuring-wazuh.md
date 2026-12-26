@@ -107,14 +107,8 @@ To log in to the dashboard use the `admin` username and your `wazuh_indexer_admi
 By default no ports are exposed, but you'll most likely want to adjust this:
 
 ```yaml
-# Used by Wazuh 5.x agents
+# Used by agents
 wazuh_manager_agent_https_host_bind_port: 1517
-
-# Used by Wazuh 4.x agents to send events
-wazuh_manager_agent_host_bind_port: 1514
-
-# Used by Wazuh 4.x agents to enroll
-wazuh_manager_authd_host_bind_port: 1515
 
 # Access to the Wazuh manager API, you probably don't need this
 wazuh_manager_api_host_bind_port: 55000
@@ -175,19 +169,13 @@ wazuh_manager_indexer_password: "external-password"
 
 ## Agent enrollment
 
-Wazuh 5.x agents enroll with a token. To create one, run this command on the server (the container may be named differently, e.g. `mash-wazuh-manager`):
+Agents enroll with a token. To create one, run this command on the server (the container may be named differently, e.g. `mash-wazuh-manager`):
 
 ```sh
 docker exec wazuh-manager /var/wazuh-manager/bin/wazuh-manager-authd --create-enrollment-token --address wazuh.example.com --ttl 30d
 ```
 
 Pass it to the agent's installer as `WAZUH_ENROLLMENT_TOKEN`. See the [docs](https://documentation.wazuh.com/current/installation-guide/wazuh-agent/index.html) for more information.
-
-Wazuh 4.x agents can enroll without a password by default. To require a password:
-
-```yaml
-wazuh_enrollment_password: "your-enrollment-password"
-```
 
 ## Centralized configuration (agent.conf)
 
@@ -205,42 +193,16 @@ wazuh_agent_conf: |
 
 See the [docs](https://documentation.wazuh.com/current/user-manual/reference/centralized-configuration.html) for more information and what can be configured here.
 
-## Upgrading from Wazuh 4.x to 5.x
+## Upgrading from Wazuh 4.x
 
-Wazuh 5.x cannot use the data of 4.x. The role refuses to install over it, and has a command that moves your agents, groups and API users instead. Agents reconnect without any change to them.
+Wazuh 5.x cannot use the data of 4.x, and this role does not support 4.x agents. It refuses to install over existing 4.x data, so you need to start with a new installation:
 
-These need to be recreated by hand:
+1. Adjust your `vars.yml` file. Set the passwords and secrets as described [above](#adjusting-the-playbook-configuration), as your old passwords may contain symbols that are no longer allowed. Remove the variables that no longer exist. The role tells you about them.
+2. Stop the Wazuh services on the server, and move `/wazuh/data` and `/wazuh/certs` away (or how you/your playbook specifies the path, e.g. `/mash/wazuh/data`).
+3. Run the installation command.
+4. Uninstall the 4.x agents, then install 5.x agents and [enroll them](#agent-enrollment).
 
-- Custom rules, decoders, lists and integration scripts. **Wazuh 5.x silently drops events that it cannot decode**, unless you [turn on indexing for unclassified events](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/ref/modules/engine/README.md#unclassified-events)
-- Syslog input, agent labels, email alerts, active response and dashboards
-
-First, adjust your `vars.yml` file:
-
-1. Set the passwords and secrets as described [above](#adjusting-the-playbook-configuration). Your old passwords may contain symbols that are no longer allowed.
-2. Remove the variables that no longer exist. The command tells you about them.
-3. Set `wazuh_manager_agent_certificate_names` to [the addresses your agents use](#setting-the-addresses-of-the-manager), and expose port `1517`.
-
-Then run the upgrade:
-
-```sh
-ansible-playbook -i inventory/hosts setup.yml --tags=upgrade-wazuh
-```
-
-If you have customizations which would be lost, the command lists them and stops before changing anything. To upgrade without them, add `--extra-vars="wazuh_force_upgrade=true"`.
-
-Agents are disconnected for about 5 minutes. Each of them stores up to about 1,000 log lines during this time, and drops the rest.
-
-If the command fails, run it again. It either continues, or tells you how to recover.
-
-**The old data and certificates are kept** in `/wazuh/data-auto-upgrade-backup` and `/wazuh/certs-auto-upgrade-backup` (or how you/your playbook specifies the path, e.g. `/mash/wazuh/data-auto-upgrade-backup`), until you **manually decide to delete them**. To go back to Wazuh 4.x, stop the services, move the new `data` and `certs` directories away, rename the backups to `data` and `certs`, and install the earlier version of this role with your earlier `vars.yml`.
-
-### Upgrading the agents
-
-Wazuh 4.x agents keep sending events, but have no inventory, file integrity, vulnerability or active response data until they are upgraded. See the [docs](https://documentation.wazuh.com/current/user-manual/agent/agent-management/upgrade-agents-remotely.html) for how to do so.
-
-- Agents need to be on version 4.14.0 or later, and connected over TCP.
-- Install `openssl` on Linux agents first. Without it, they do not verify the certificate of the manager.
-- An upgraded agent cannot connect to Wazuh 4.x again.
+Groups, API users, dashboards and other customizations have to be recreated. Rules, decoders and integration scripts of 4.x do not work anymore. **Wazuh 5.x silently drops events that it cannot decode**, unless you [turn on indexing for unclassified events](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/ref/modules/engine/README.md#unclassified-events).
 
 ## Deploying agents via wazuh-ansible
 
