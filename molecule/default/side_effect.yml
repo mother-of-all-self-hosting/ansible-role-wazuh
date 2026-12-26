@@ -1,0 +1,151 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Configure Wazuh notifications and check that they are sent
+  hosts: all
+  become: true
+  gather_facts: false
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: admin
+      url_password: "{{ wazuh_indexer_admin_password }}"
+      force_basic_auth: true
+      validate_certs: false
+      body_format: json
+  vars:
+    wazuh_indexer_notification_channels:
+      - config_id: molecule
+        config:
+          name: Molecule channel
+          config_type: webhook
+          is_enabled: true
+          webhook:
+            url: http://wazuh-molecule-webhook:8080/
+            method: POST
+            header_params:
+              Content-Type: application/json
+
+    wazuh_indexer_alerting_monitors:
+      - name: Molecule monitor
+        type: monitor
+        monitor_type: doc_level_monitor
+        enabled: true
+        schedule:
+          period:
+            interval: 1
+            unit: HOURS
+        inputs:
+          - doc_level_input:
+              indices:
+                - wazuh-findings-v5-other
+                - wazuh-findings-v5-security
+              queries:
+                - id: level
+                  name: level
+                  query: 'wazuh.rule.level:("high" OR "critical")'
+        triggers:
+          - document_level_trigger:
+              name: Molecule trigger
+              severity: "1"
+              condition:
+                script:
+                  source: query[name=level]
+                  lang: painless
+              actions:
+                - name: Molecule action
+                  destination_id: molecule
+                  message_template:
+                    source: !unsafe '{"text": "{{ctx.alerts.0.sample_documents.0._source.wazuh.rule.title}}"}'
+  tasks:
+    - name: Load the systemd Docker base role's variables
+      ansible.builtin.include_role:
+        name: com.devture.ansible.role.systemd_docker_base
+        public: true
+
+    - name: Wait for the Wazuh indexer to be healthy
+      ansible.builtin.command:
+        cmd: "docker container inspect --format {% raw %}'{{.State.Health.Status}}'{% endraw %} wazuh-indexer"
+      register: wazuh_molecule_indexer_health
+      until: wazuh_molecule_indexer_health.stdout == 'healthy'
+      retries: 60
+      delay: 5
+      changed_when: false
+
+    # The role's tag for this is skipped by Molecule (`molecule-notest`), so its task file is included directly.
+    - name: Configure the notifications twice, which creates and then updates them
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+        tasks_from: configure_notifications.yml
+      loop: [create, update]
+      loop_control:
+        loop_var: wazuh_molecule_run
+
+    - name: Load the role defaults
+      ansible.builtin.include_vars:
+        file: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}/defaults/main.yml"
+        name: wazuh_defaults
+
+    - name: Start a webhook receiver, which logs what it receives
+      vars:
+        script: |
+          from http.server import *
+          class Handler(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  print(self.rfile.read(int(self.headers["content-length"])).decode(), flush=True)
+                  self.send_response(200)
+                  self.end_headers()
+          HTTPServer(("", 8080), Handler).serve_forever()
+      ansible.builtin.command:
+        cmd: >-
+          docker run -d --name=wazuh-molecule-webhook --network=wazuh
+          --entrypoint=/var/wazuh-manager/framework/python/bin/python3
+          docker.io/wazuh/wazuh-manager:{{ wazuh_defaults.wazuh_version }} -c {{ script | quote }}
+      changed_when: true
+
+    - name: Look up the monitors
+      ansible.builtin.uri:
+        url: https://127.0.0.1:9299/_plugins/_alerting/monitors/_search
+        method: POST
+        body: {query: {exists: {field: monitor}}}
+      register: wazuh_molecule_monitors
+
+    - name: Assert that configuring the notifications twice created one monitor
+      ansible.builtin.assert:
+        that: wazuh_molecule_monitors.json.hits.hits | map(attribute='_source.name') | list == ['Molecule monitor']
+        fail_msg: "Unexpected monitors: {{ wazuh_molecule_monitors.json.hits.hits }}"
+
+    # A new monitor ignores what was there before its first run.
+    - name: Run the monitor for the first time
+      ansible.builtin.uri: &wazuh_molecule_run_monitor
+        url: "https://127.0.0.1:9299/_plugins/_alerting/monitors/{{ wazuh_molecule_monitors.json.hits.hits[0]._id }}/_execute?dryrun=false"
+        method: POST
+
+    - name: Add findings
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:9299/wazuh-findings-v5-{{ item.category }}/_doc?refresh=true"
+        method: POST
+        body:
+          "@timestamp": "2026-12-26T00:00:00.000Z"
+          wazuh: {rule: {level: "{{ item.level }}", title: "{{ item.title }}"}}
+        status_code: 201
+      loop:
+        - {category: security, level: high, title: 'A "high" finding'}
+        - {category: security, level: low, title: A low finding}
+        - {category: other, level: critical, title: A critical finding}
+
+    - name: Run the monitor
+      ansible.builtin.uri: *wazuh_molecule_run_monitor
+      register: wazuh_molecule_monitor_run
+
+    - name: Read what the webhook received
+      ansible.builtin.command:
+        cmd: docker logs wazuh-molecule-webhook
+      register: wazuh_molecule_webhook
+      changed_when: false
+
+    - name: Assert that the webhook received the findings with a high or critical level
+      ansible.builtin.assert:
+        that: wazuh_molecule_webhook.stdout_lines | map('from_json') | map(attribute='text') | sort == ['A "high" finding', 'A critical finding']
+        fail_msg: "Unexpected notifications: {{ wazuh_molecule_webhook.stdout_lines }} (monitor: {{ wazuh_molecule_monitor_run.json }})"
