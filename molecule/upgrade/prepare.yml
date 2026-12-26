@@ -89,6 +89,22 @@
         - {path: /agents/002/group/databases, method: PUT}
         - {path: /security/users, body: {username: auditor, password: "Audit4x.Passw0rd"}}
 
+    - name: Create alerts of two days
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:9299/{{ item }}/_doc?refresh=true"
+        method: POST
+        url_username: admin
+        url_password: "{{ wazuh_indexer_admin_password }}"
+        force_basic_auth: true
+        body: {timestamp: "2026-12-01T00:00:00.000+0000", rule: {level: 3, description: Molecule}, agent: {id: "001", name: web-01}}
+        body_format: json
+        status_code: 201
+        validate_certs: false
+      loop:
+        - wazuh-alerts-4.x-2026.12.01
+        - wazuh-alerts-4.x-2026.12.01
+        - wazuh-alerts-4.x-2026.12.02
+
     - name: Record the Wazuh 4.x agents
       ansible.builtin.uri:
         url: https://127.0.0.1:55099/agents?select=id,name,group&q=id!=000

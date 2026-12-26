@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 ---
-# Run by run-upgrade.yml with `--tags=upgrade-wazuh`.
-- name: Upgrade Wazuh from 4.x
+# Run by run-tag.yml with `--tags=upgrade-wazuh` or `--tags=import-wazuh-v4-alerts`.
+- name: Run the current role
   hosts: all
   become: true
   gather_facts: true

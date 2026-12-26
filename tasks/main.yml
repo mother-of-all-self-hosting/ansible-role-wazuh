@@ -50,3 +50,18 @@
   block:
     - name: Upgrade Wazuh from 4.x
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/upgrade_wazuh.yml"
+
+- name: Perform Wazuh 4.x alert import tasks
+  when: wazuh_enabled | bool and wazuh_indexer_enabled | bool
+  tags:
+    - import-wazuh-v4-alerts
+    - molecule-notest
+  block:
+    - name: Import Wazuh 4.x alerts
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/import_wazuh_v4_alerts.yml"
+      vars:
+        wazuh_import_v4_alerts_url: https://localhost:9200
+        wazuh_import_v4_alerts_curl_command: >-
+          {{ devture_systemd_docker_base_host_command_docker }} exec {{ wazuh_indexer_identifier }}
+          curl --fail-with-body -ksS -H 'Content-Type: application/json'
+          --cert /usr/share/wazuh-indexer/config/certs/admin.pem --key /usr/share/wazuh-indexer/config/certs/admin-key.pem

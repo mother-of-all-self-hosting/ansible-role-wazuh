@@ -76,7 +76,7 @@ Tests that the indexer, the manager and the dashboard are still considered to ne
 
 ### `upgrade`
 
-Installs Wazuh 4.x with an earlier release of this role, and creates agents, groups and an API user in it. It then tests that the current role refuses to install over it, that `upgrade-wazuh` moves everything, and that an interrupted upgrade can be resumed.
+Installs Wazuh 4.x with an earlier release of this role, and creates agents, groups and an API user in it. It then tests that the current role refuses to install over it, that `upgrade-wazuh` moves everything, that an interrupted upgrade can be resumed, and that `import-wazuh-v4-alerts` restores the alerts.
 
 ## Running
 

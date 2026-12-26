@@ -67,3 +67,39 @@
       ansible.builtin.assert:
         that: wazuh_molecule_leftovers.results | map(attribute='stat.exists') | list == [true, true, false, false]
         fail_msg: "Unexpected leftovers: {{ dict(wazuh_molecule_leftovers.results | map(attribute='item') | zip(wazuh_molecule_leftovers.results | map(attribute='stat.exists'))) }}"
+
+    - name: Count the imported alerts
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:9299/restored-wazuh-alerts-4.x-{{ item }}/_count"
+        url_username: admin
+        url_password: "{{ wazuh_indexer_admin_password }}"
+        force_basic_auth: true
+        validate_certs: false
+      register: wazuh_molecule_alerts
+      loop:
+        - 2026.12.01
+        - 2026.12.02
+
+    - name: Look up the index pattern in the dashboard
+      ansible.builtin.uri:
+        url: http://127.0.0.1:5699/api/saved_objects/index-pattern/restored-wazuh-4x
+        url_username: admin
+        url_password: "{{ wazuh_indexer_admin_password }}"
+        force_basic_auth: true
+      register: wazuh_molecule_index_pattern
+
+    - name: Check that the import left no snapshot behind
+      ansible.builtin.stat:
+        path: "/wazuh/{{ item }}"
+      register: wazuh_molecule_snapshots
+      loop:
+        - data/indexer/data/backup/wazuh-4x
+        - data-auto-upgrade-backup/alerts-snapshot
+
+    - name: Assert that the alerts were imported
+      ansible.builtin.assert:
+        that:
+          - wazuh_molecule_alerts.results | map(attribute='json.count') | list == [2, 1]
+          - wazuh_molecule_index_pattern.json.attributes.title == 'restored-wazuh-*'
+          - wazuh_molecule_snapshots.results | map(attribute='stat.exists') | list == [false, false]
+        fail_msg: "Unexpected alerts: {{ wazuh_molecule_alerts.results | map(attribute='json') | list }}"

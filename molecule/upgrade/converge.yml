@@ -49,7 +49,9 @@
         fail_msg: The role did not refuse to install over Wazuh 4.x, or changed something
 
 - name: Upgrade Wazuh from 4.x
-  ansible.builtin.import_playbook: run-upgrade.yml
+  ansible.builtin.import_playbook: run-tag.yml
+  vars:
+    wazuh_molecule_tag: upgrade-wazuh
 
 - name: Pretend that the upgrade was interrupted after the import
   hosts: all
@@ -63,7 +65,27 @@
         mode: "0600"
 
 - name: Resume the upgrade
-  ansible.builtin.import_playbook: run-upgrade.yml
+  ansible.builtin.import_playbook: run-tag.yml
+  vars:
+    wazuh_molecule_tag: upgrade-wazuh
 
 - name: Run the current role normally after the upgrade
   ansible.builtin.import_playbook: ../default/converge.yml
+
+- name: Wait for the Wazuh dashboard, which the import creates an index pattern in
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Wait for the Wazuh dashboard to answer
+      ansible.builtin.uri:
+        url: http://127.0.0.1:5699/app/login
+      register: wazuh_molecule_dashboard_wait
+      until: wazuh_molecule_dashboard_wait.status == 200
+      retries: 60
+      delay: 5
+
+- name: Import the Wazuh 4.x alerts
+  ansible.builtin.import_playbook: run-tag.yml
+  vars:
+    wazuh_molecule_tag: import-wazuh-v4-alerts

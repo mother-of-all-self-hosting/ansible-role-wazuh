@@ -214,6 +214,8 @@ These need to be recreated by hand:
 - Custom rules, decoders, lists and integration scripts. **Wazuh 5.x silently drops events that it cannot decode**, unless you [turn on indexing for unclassified events](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/ref/modules/engine/README.md#unclassified-events)
 - Syslog input, agent labels, email alerts, active response and dashboards
 
+Old alerts can be [imported afterwards](#importing-old-alerts).
+
 First, adjust your `vars.yml` file:
 
 1. Set the passwords and secrets as described [above](#adjusting-the-playbook-configuration). Your old passwords may contain symbols that are no longer allowed.
@@ -233,6 +235,20 @@ Agents are disconnected for about 5 minutes. Each of them stores up to about 1,0
 If the command fails, run it again. It either continues, or tells you how to recover.
 
 **The old data and certificates are kept** in `/wazuh/data-auto-upgrade-backup` and `/wazuh/certs-auto-upgrade-backup` (or how you/your playbook specifies the path, e.g. `/mash/wazuh/data-auto-upgrade-backup`), until you **manually decide to delete them**. To go back to Wazuh 4.x, stop the services, move the new `data` and `certs` directories away, rename the backups to `data` and `certs`, and install the earlier version of this role with your earlier `vars.yml`.
+
+### Importing old alerts
+
+Alerts of Wazuh 4.x are not moved by the upgrade. To import them, run this command at any time while you still have the old data:
+
+```sh
+ansible-playbook -i inventory/hosts setup.yml --tags=import-wazuh-v4-alerts
+```
+
+You can then find them in the dashboard with the `restored-wazuh-*` index pattern.
+
+- While running, it needs free disk space of about twice the size of `/wazuh/data-auto-upgrade-backup/indexer`, and an additional 2 GB of RAM.
+- The indexer has a limited number of shards, which is enough for about 7 months of alerts. To import only some of them, add for example `--extra-vars="wazuh_import_v4_alerts_indices=wazuh-alerts-4.x-2026.12.*"`.
+- Wazuh never deletes the imported alerts by itself. To delete them, delete the indices whose names start with `restored-wazuh-`, for example on the "Index Management" page of the dashboard.
 
 ### Upgrading the agents
 

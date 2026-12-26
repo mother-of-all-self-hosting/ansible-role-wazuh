@@ -1,0 +1,219 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Fail if importing Wazuh 4.x alerts in check mode
+  ansible.builtin.fail:
+    msg: Importing Wazuh 4.x alerts does not support check mode.
+  when: ansible_check_mode
+
+- name: Check for the Wazuh 4.x indexer data
+  ansible.builtin.stat:
+    path: "{{ wazuh_upgrade_data_backup_path }}/indexer/data/nodes"
+  register: wazuh_import_v4_alerts_data_stat
+
+- name: Fail if there is no Wazuh 4.x indexer data
+  ansible.builtin.fail:
+    msg: >-
+      Could not find the indexer data of Wazuh 4.x in `{{ wazuh_upgrade_data_backup_path }}/indexer/data`.
+      It is put there by `--tags=upgrade-wazuh`. If you moved it, pass `-e wazuh_upgrade_data_backup_path=...` to the playbook.
+  when: not wazuh_import_v4_alerts_data_stat.stat.exists
+
+- name: Ensure the Wazuh 4.x indexer container image is pulled via community.docker.docker_image_pull
+  when: devture_systemd_docker_base_container_image_pull_method == 'ansible-module'
+  community.docker.docker_image_pull:
+    name: "{{ wazuh_upgrade_v4_indexer_container_image }}"
+    pull: always
+  register: wazuh_import_v4_alerts_image_pull_result_ansible_module
+  retries: "{{ devture_playbook_help_container_retries_count }}"
+  delay: "{{ devture_playbook_help_container_retries_delay }}"
+  until: wazuh_import_v4_alerts_image_pull_result_ansible_module is not failed
+
+- name: Ensure the Wazuh 4.x indexer container image is pulled via ansible.builtin.command
+  when: devture_systemd_docker_base_container_image_pull_method == 'command'
+  ansible.builtin.command:
+    cmd: "{{ devture_systemd_docker_base_host_command_docker }} pull {{ wazuh_upgrade_v4_indexer_container_image }}"
+  register: wazuh_import_v4_alerts_image_pull_result_command
+  retries: "{{ devture_playbook_help_container_retries_count }}"
+  delay: "{{ devture_playbook_help_container_retries_delay }}"
+  until: wazuh_import_v4_alerts_image_pull_result_command is not failed
+  changed_when: "'Downloaded newer image' in wazuh_import_v4_alerts_image_pull_result_command.stdout"
+
+- name: Count the shards of the running Wazuh indexer
+  ansible.builtin.command:
+    cmd: "{{ wazuh_import_v4_alerts_curl_command }} '{{ wazuh_import_v4_alerts_url }}/_cluster/health'"
+  register: wazuh_import_v4_alerts_health_result
+  changed_when: false
+
+- name: Ensure snapshots from an earlier import of Wazuh 4.x alerts are removed
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  with_items:
+    - "{{ wazuh_upgrade_data_backup_path }}/alerts-snapshot"
+    - "{{ wazuh_data_path }}/indexer/data/backup/wazuh-4x"
+
+- name: Ensure the Wazuh 4.x snapshot directory exists
+  ansible.builtin.file:
+    path: "{{ wazuh_upgrade_data_backup_path }}/alerts-snapshot"
+    state: directory
+    mode: "0750"
+    owner: 1000
+    group: 1000
+
+- name: Take a snapshot of the Wazuh 4.x alerts
+  vars:
+    curl: "{{ devture_systemd_docker_base_host_command_docker }} exec {{ wazuh_indexer_identifier }}-v4 curl --fail-with-body -sS -H 'Content-Type: application/json'"
+  block:
+    - name: Ensure the Wazuh 4.x indexer is started
+      ansible.builtin.command:
+        cmd: >-
+          {{ devture_systemd_docker_base_host_command_docker }} run -d --rm --name={{ wazuh_indexer_identifier }}-v4
+          --network=none
+          --user=1000:1000
+          --cap-drop=ALL
+          --ulimit memlock=-1:-1
+          --ulimit nofile=65536:65536
+          --env=OPENSEARCH_JAVA_OPTS='-Xms1g -Xmx1g'
+          --mount type=bind,src={{ wazuh_upgrade_data_backup_path }}/indexer/data,dst=/var/lib/wazuh-indexer
+          --mount type=bind,src={{ wazuh_upgrade_data_backup_path }}/indexer/config/opensearch.yml,dst=/usr/share/wazuh-indexer/config/opensearch.yml,readonly
+          --mount type=bind,src={{ wazuh_upgrade_data_backup_path }}/alerts-snapshot,dst=/mnt/snapshots
+          {{ wazuh_upgrade_v4_indexer_container_image }}
+          /usr/share/wazuh-indexer/bin/opensearch -E path.repo=/mnt/snapshots -E plugins.security.disabled=true
+      changed_when: true
+
+    - name: Wait for the Wazuh 4.x indexer
+      ansible.builtin.command:
+        cmd: "{{ curl }} 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'"
+      register: wazuh_import_v4_alerts_v4_health_result
+      changed_when: false
+      retries: 60
+      delay: 5
+      until: wazuh_import_v4_alerts_v4_health_result.rc == 0
+
+    - name: List the Wazuh 4.x alert indices
+      ansible.builtin.command:
+        cmd: "{{ curl }} 'http://localhost:9200/_cat/indices/{{ wazuh_import_v4_alerts_indices }}?format=json&h=index,pri,docs.count'"
+      register: wazuh_import_v4_alerts_indices_result
+      changed_when: false
+
+    - name: Fail if there are no Wazuh 4.x alerts
+      ansible.builtin.fail:
+        msg: "Could not find any Wazuh 4.x indices which match `{{ wazuh_import_v4_alerts_indices }}`."
+      when: wazuh_import_v4_alerts_indices_result.stdout | from_json | length == 0
+
+    - name: Fail if the Wazuh indexer would have too many shards
+      vars:
+        current: "{{ (wazuh_import_v4_alerts_health_result.stdout | from_json).active_shards }}"
+        additional: "{{ wazuh_import_v4_alerts_indices_result.stdout | from_json | map(attribute='pri') | map('int') | sum }}"
+      ansible.builtin.fail:
+        msg: >-
+          Importing these alerts would give the Wazuh indexer {{ current | int + additional | int }} shards.
+          This role stops at {{ wazuh_import_v4_alerts_max_shards }}, because the indexer cannot create new indices once it reaches its own limit (1000 by default).
+          Import fewer of them, for example with `-e wazuh_import_v4_alerts_indices='wazuh-alerts-4.x-2026.12.*'`.
+      when: current | int + additional | int > wazuh_import_v4_alerts_max_shards | int
+
+    - name: Register the snapshot repository in the Wazuh 4.x indexer
+      ansible.builtin.command:
+        cmd: >-
+          {{ curl }} -X PUT http://localhost:9200/_snapshot/wazuh-4x
+          -d {{ {'type': 'fs', 'settings': {'location': '/mnt/snapshots'}} | to_json | quote }}
+      changed_when: true
+
+    - name: Take the snapshot
+      ansible.builtin.command:
+        cmd: >-
+          {{ curl }} -X PUT 'http://localhost:9200/_snapshot/wazuh-4x/alerts?wait_for_completion=true'
+          -d {{ {'indices': wazuh_import_v4_alerts_indices, 'include_global_state': false} | to_json | quote }}
+      register: wazuh_import_v4_alerts_snapshot_result
+      changed_when: true
+      failed_when: wazuh_import_v4_alerts_snapshot_result.rc != 0 or (wazuh_import_v4_alerts_snapshot_result.stdout | from_json).snapshot.state != 'SUCCESS'
+      async: 86400
+      poll: 10
+
+    - name: Unregister the snapshot repository from the Wazuh 4.x indexer
+      ansible.builtin.command:
+        cmd: "{{ curl }} -X DELETE http://localhost:9200/_snapshot/wazuh-4x"
+      changed_when: true
+  always:
+    - name: Ensure the Wazuh 4.x indexer is stopped
+      ansible.builtin.command:
+        cmd: "{{ devture_systemd_docker_base_host_command_docker }} stop -t 60 {{ wazuh_indexer_identifier }}-v4"
+      register: wazuh_import_v4_alerts_stop_result
+      changed_when: wazuh_import_v4_alerts_stop_result.rc == 0
+      failed_when: false
+
+- name: Ensure the running Wazuh indexer can read the snapshot
+  ansible.builtin.file:
+    path: "{{ wazuh_upgrade_data_backup_path }}/alerts-snapshot"
+    state: directory
+    recurse: true
+    owner: "{{ wazuh_uid }}"
+    group: "{{ wazuh_gid }}"
+
+- name: Ensure the snapshot directory of the running Wazuh indexer exists
+  ansible.builtin.file:
+    path: "{{ wazuh_data_path }}/indexer/data/backup"
+    state: directory
+    mode: "0750"
+    owner: "{{ wazuh_uid }}"
+    group: "{{ wazuh_gid }}"
+
+- name: Move the snapshot to the running Wazuh indexer
+  ansible.builtin.command:
+    argv: [mv, -T, "{{ wazuh_upgrade_data_backup_path }}/alerts-snapshot", "{{ wazuh_data_path }}/indexer/data/backup/wazuh-4x"]
+    creates: "{{ wazuh_data_path }}/indexer/data/backup/wazuh-4x"
+
+- name: Register the snapshot repository in the running Wazuh indexer
+  ansible.builtin.command:
+    cmd: >-
+      {{ wazuh_import_v4_alerts_curl_command }} -X PUT {{ wazuh_import_v4_alerts_url }}/_snapshot/wazuh-4x
+      -d {{ {'type': 'fs', 'settings': {'location': '/var/lib/wazuh-indexer/backup/wazuh-4x'}} | to_json | quote }}
+  changed_when: true
+
+- name: Restore the alerts from the snapshot
+  ansible.builtin.command:
+    cmd: >-
+      {{ wazuh_import_v4_alerts_curl_command }} -X POST '{{ wazuh_import_v4_alerts_url }}/_snapshot/wazuh-4x/alerts/_restore?wait_for_completion=true'
+      -d {{ {'indices': wazuh_import_v4_alerts_indices, 'include_global_state': false, 'include_aliases': false, 'rename_pattern': '(.+)', 'rename_replacement': 'restored-$1', 'index_settings': {'index.number_of_replicas': 0}} | to_json | quote }}
+  register: wazuh_import_v4_alerts_restore_result
+  changed_when: true
+  failed_when: wazuh_import_v4_alerts_restore_result.rc != 0 or (wazuh_import_v4_alerts_restore_result.stdout | from_json).snapshot.shards.failed != 0
+  async: 86400
+  poll: 10
+
+- name: Unregister the snapshot repository from the running Wazuh indexer
+  ansible.builtin.command:
+    cmd: "{{ wazuh_import_v4_alerts_curl_command }} -X DELETE {{ wazuh_import_v4_alerts_url }}/_snapshot/wazuh-4x"
+  changed_when: true
+
+- name: Ensure the snapshot is removed
+  ansible.builtin.file:
+    path: "{{ wazuh_data_path }}/indexer/data/backup/wazuh-4x"
+    state: absent
+
+- name: Ensure the Wazuh dashboard has an index pattern for the alerts
+  when: wazuh_dashboard_enabled | bool
+  ansible.builtin.command:
+    cmd: >-
+      {{ devture_systemd_docker_base_host_command_docker }} exec -i {{ wazuh_dashboard_identifier }}
+      curl -sS -K - -o /dev/null -w '%{http_code}' -X POST
+      -H 'Content-Type: application/json' -H 'osd-xsrf: true'
+      http://localhost:{{ wazuh_dashboard_http_port }}/api/saved_objects/index-pattern/restored-wazuh-4x
+      -d {{ {'attributes': {'title': 'restored-wazuh-*', 'timeFieldName': 'timestamp'}} | to_json | quote }}
+    stdin: 'user = "admin:{{ wazuh_indexer_admin_password }}"'
+  register: wazuh_import_v4_alerts_index_pattern_result
+  changed_when: wazuh_import_v4_alerts_index_pattern_result.stdout == '200'
+  failed_when: wazuh_import_v4_alerts_index_pattern_result.stdout not in ['200', '409']
+
+- name: Notify about the imported Wazuh 4.x alerts
+  ansible.builtin.set_fact:
+    devture_playbook_runtime_messages_list: |
+      {{
+        devture_playbook_runtime_messages_list | default([])
+        +
+        [
+          "Note: " ~ (wazuh_import_v4_alerts_indices_result.stdout | from_json | length) ~ " Wazuh 4.x indices were imported. Find them in the dashboard with the `restored-wazuh-*` index pattern. Wazuh never deletes them by itself."
+        ]
+      }}

@@ -580,8 +580,17 @@ wazuh_agent_conf: ""
 wazuh_upgrade_v4_version: "4.14.12"
 wazuh_upgrade_v4_manager_container_image: "{{ wazuh_manager_container_image_registry_prefix }}wazuh/wazuh-manager:{{ wazuh_upgrade_v4_version }}"
 
+wazuh_upgrade_v4_indexer_container_image: "{{ wazuh_indexer_container_image_registry_prefix }}wazuh/wazuh-indexer:{{ wazuh_upgrade_v4_version }}"
+
 wazuh_upgrade_data_backup_path: "{{ wazuh_data_path }}-auto-upgrade-backup"
 wazuh_upgrade_certs_backup_path: "{{ wazuh_certs_path }}-auto-upgrade-backup"
+
+# The Wazuh 4.x indices which `import-wazuh-v4-alerts` imports (a comma-separated list of names, which may contain `*`)
+wazuh_import_v4_alerts_indices: "wazuh-alerts-4.x-*,wazuh-archives-4.x-*"
+
+# `import-wazuh-v4-alerts` refuses to give the indexer more shards than this.
+# The indexer stops accepting new indices at 1000 by default.
+wazuh_import_v4_alerts_max_shards: 800
 
 ########################################################################
 #                                                                      #
