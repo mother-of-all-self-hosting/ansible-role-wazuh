@@ -45,21 +45,16 @@ pip3 install -r ./molecule/requirements.txt
 
 Here is a synopsis of what a successful run proves. Check the scenario itself for details about what are exactly checked.
 
-- The the running stack is the version the role pins
-- The indexer is running the configuration this role rendered
-- The indexer's security database is the one this role rendered
-- The manager is running the configuration this role rendered
-- `API_PASSWORD` reached the manager process
-- The dashboard reached the indexer
-- `wazuh_dashboard_http_port` reaches the process
+- The running stack is the version the role pins
+- The indexer, the manager and the dashboard are running the configuration this role rendered
+- All five passwords reached the accounts they belong to
+- The dashboard reached the indexer, and its links have the path prefix
+- The certificate that the manager presents to agents is valid for the configured hostname
 - The Traefik labels, the additional volumes and the extra container arguments are real
-- The manager-side features are installed
 
 What it does not prove:
 
-- Upgrade works
 - An agent can actually enroll
-- The rules and integrations do anything
 
 ## Scenarios
 
@@ -67,7 +62,9 @@ Currently these testing scenarios are available:
 
 ### `default`
 
-The whole role: manager, indexer, dashboard and the certificate generator, with Traefik labels, agent enrollment, a remote agent configuration, a custom rule, custom integrations, additional volumes, extra container arguments and a custom `ossec.conf` XPath replacement.
+The whole role: manager, indexer, dashboard and certificates, with Traefik labels, agent enrollment, a remote agent configuration, additional volumes, extra container arguments and an extended manager configuration.
+
+Vulnerability detection is turned off, because it downloads about 10 GB of data.
 
 Nearly every value the scenario sets differs from the role's own default, so that a value observed on the running stack can be told apart from one the container image or the role default produced.
 

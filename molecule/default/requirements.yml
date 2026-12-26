@@ -13,7 +13,7 @@ roles:
 collections:
   - name: ansible.posix
     version: 2.2.2
+  - name: community.crypto
+    version: 3.7.0
   - name: community.docker
     version: 5.4.2
-  - name: community.general
-    version: 14.1.0

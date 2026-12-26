@@ -5,115 +5,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 ---
-# This task does not explicitly set permissions since doing so resolves an idempotency issue
-- name: Ensure Wazuh manager data directories exist # noqa: risky-file-permissions
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-  with_items:
-    - "{{ wazuh_data_path }}/manager"
-    - "{{ wazuh_data_path }}/manager/api_configuration"
-    - "{{ wazuh_data_path }}/manager/etc"
-    - "{{ wazuh_data_path }}/manager/etc/rules"
-    - "{{ wazuh_data_path }}/manager/etc/shared"
-    - "{{ wazuh_data_path }}/manager/etc/shared/default"
-    - "{{ wazuh_data_path }}/manager/logs"
-    - "{{ wazuh_data_path }}/manager/queue"
-    - "{{ wazuh_data_path }}/manager/var_multigroups"
-    - "{{ wazuh_data_path }}/manager/integrations"
-    - "{{ wazuh_data_path }}/manager/active_response"
-    - "{{ wazuh_data_path }}/manager/agentless"
-    - "{{ wazuh_data_path }}/manager/wodles"
-    - "{{ wazuh_data_path }}/manager/filebeat_etc"
-    - "{{ wazuh_data_path }}/manager/filebeat_var"
-
-- name: Ensure Wazuh manager temporary configuration directory exists
-  ansible.builtin.tempfile:
-    state: directory
-    suffix: wazuh-manager
-  changed_when: false
-  check_mode: false
-  register: wazuh_manager_tempdir
-
-- name: Copy Wazuh manager default ossec.conf for customization
-  ansible.builtin.copy:
-    src: "{{ role_path }}/files/conf/manager/wazuh_manager.conf"
-    dest: "{{ wazuh_manager_tempdir.path }}/wazuh_manager.conf"
-    mode: "0640"
-    owner: "{{ wazuh_manager_uid }}"
-    group: "{{ wazuh_manager_gid }}"
-  changed_when: false
-  check_mode: false
-
-# This is hacky work-around due to deal w/ the official Wazuh XML not being compatible with Python's lxml
-# TODO -> Find a better solution?
-- name: Wrap Wazuh manager config in temporary XML root for multi-document support
-  ansible.builtin.lineinfile:
-    path: "{{ wazuh_manager_tempdir.path }}/wazuh_manager.conf"
-    line: "{{ item.line }}"
-    insertbefore: "{{ item.insertbefore | default(omit) }}"
-    insertafter: "{{ item.insertafter | default(omit) }}"
-  changed_when: false
-  check_mode: false
-  loop:
-    - line: "<wazuh_root>"
-      insertbefore: BOF
-    - line: "</wazuh_root>"
-      insertafter: EOF
-
-- name: Ensure Wazuh manager ossec.conf has the defined adjustments
-  community.general.xml:
-    path: "{{ wazuh_manager_tempdir.path }}/wazuh_manager.conf"
-    xpath: "{{ item.xpath | regex_replace('^/ossec_config', '/wazuh_root/ossec_config') }}"
-    value: "{{ item.value | default(omit) }}"
-    state: "{{ item.state | default('present') }}"
-    pretty_print: "{{ item.pretty_print | default(false) }}"
-  changed_when: false
-  check_mode: false
-  with_items: "{{ wazuh_manager_ossec_xml_replacements }}"
-
-- name: Remove temporary XML root wrapper from Wazuh manager config
-  ansible.builtin.lineinfile:
-    path: "{{ wazuh_manager_tempdir.path }}/wazuh_manager.conf"
-    regexp: "^</?wazuh_root>\\s*$"
-    state: absent
-  changed_when: false
-  check_mode: false
-
-- name: Remove XML declaration added by lxml from Wazuh manager config
-  ansible.builtin.lineinfile:
-    path: "{{ wazuh_manager_tempdir.path }}/wazuh_manager.conf"
-    regexp: "^<\\?xml"
-    state: absent
-  changed_when: false
-  check_mode: false
-
-- name: Ensure Wazuh manager ossec.conf is installed
-  ansible.builtin.copy:
-    src: "{{ wazuh_manager_tempdir.path }}/wazuh_manager.conf"
-    dest: "{{ wazuh_data_path }}/manager/etc/ossec.conf"
-    remote_src: true
-    mode: "0640"
-    owner: "{{ wazuh_manager_uid }}"
-    group: "{{ wazuh_manager_gid }}"
-  register: wazuh_manager_config_result
-
-- name: Ensure Wazuh manager temporary configuration directory is removed
-  ansible.builtin.file:
-    path: "{{ wazuh_manager_tempdir.path }}"
-    state: absent
-  changed_when: false
-  check_mode: false
-
-- name: Ensure Wazuh manager environment file is installed
-  ansible.builtin.template:
-    src: "{{ role_path }}/templates/manager/env.j2"
-    dest: "{{ wazuh_base_path }}/manager.env"
-    mode: "0600"
-    owner: root
-    group: root
-  register: wazuh_manager_env_result
-
 - name: Ensure Wazuh manager container image is pulled via community.docker.docker_image_pull
   when: devture_systemd_docker_base_container_image_pull_method == 'ansible-module'
   community.docker.docker_image_pull:
@@ -134,6 +25,76 @@
   until: wazuh_manager_container_image_pull_result_command is not failed
   changed_when: "'Downloaded newer image' in wazuh_manager_container_image_pull_result_command.stdout"
 
+# These directories get their owner and permissions from the container image below.
+- name: Ensure Wazuh manager data directories exist # noqa: risky-file-permissions
+  ansible.builtin.file:
+    path: "{{ wazuh_data_path }}/manager/{{ item }}"
+    state: directory
+  with_items:
+    - api_configuration
+    - data
+    - etc
+    - logs
+    - queue
+    - var_multigroups
+
+- name: Ensure Wazuh manager private directories exist
+  ansible.builtin.file:
+    path: "{{ wazuh_data_path }}/manager/{{ item }}"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+  with_items:
+    - cluster_key
+    - config
+
+- name: Ensure Wazuh manager data directories have the initial files of the container image
+  vars:
+    script: |
+      seed() { cp -a "$1/." "/seed/$2/"; chown --reference="$1" "/seed/$2"; chmod --reference="$1" "/seed/$2"; }
+      seed /var/wazuh-manager/api/configuration api_configuration
+      seed /var/wazuh-manager/data data
+      seed /var/wazuh-manager/logs logs
+      seed /var/wazuh-manager/queue queue
+      seed /var/wazuh-manager/var/multigroups var_multigroups
+      seed /etc/wazuh-manager etc
+  ansible.builtin.command:
+    cmd: >-
+      {{ devture_systemd_docker_base_host_command_docker }} run --rm --name={{ wazuh_manager_identifier }}-seed
+      --log-driver=none
+      --network=none
+      --cap-drop=ALL
+      --cap-add=CHOWN
+      --cap-add=DAC_OVERRIDE
+      --cap-add=FOWNER
+      --mount type=bind,src={{ wazuh_data_path }}/manager,dst=/seed
+      --entrypoint=/bin/bash
+      {{ wazuh_manager_container_image }}
+      -ec {{ script | quote }}
+    creates: "{{ wazuh_data_path }}/manager/etc/wazuh-manager.conf"
+
+- name: Ensure Wazuh manager configuration is installed
+  ansible.builtin.template:
+    src: "{{ role_path }}/templates/manager/wazuh-manager.conf.j2"
+    dest: "{{ wazuh_data_path }}/manager/config/wazuh-manager.conf"
+    mode: "0640"
+    owner: root
+    group: "{{ wazuh_gid }}"
+  register: wazuh_manager_config_result
+
+- name: Ensure Wazuh manager environment files are installed
+  ansible.builtin.template:
+    src: "{{ role_path }}/templates/manager/{{ item.src }}"
+    dest: "{{ wazuh_base_path }}/{{ item.dest }}"
+    mode: "0600"
+    owner: root
+    group: root
+  with_items:
+    - {src: env.j2, dest: manager.env}
+    - {src: credentials.env.j2, dest: manager-credentials.env}
+  register: wazuh_manager_env_result
+
 - name: Ensure Wazuh manager systemd service is installed
   ansible.builtin.template:
     src: "{{ role_path }}/templates/systemd/wazuh-manager.service.j2"
@@ -152,10 +113,13 @@
   vars:
     wazuh_container_staleness_identifier: "{{ wazuh_manager_identifier }}"
     wazuh_container_staleness_image: "{{ wazuh_manager_container_image }}"
-    # `ossec.conf` is left out: the image's entrypoint rewrites it (`sed -i`) on every start,
-    # so it is always newer than the container.
     wazuh_container_staleness_files:
+      - "{{ wazuh_data_path }}/manager/config/wazuh-manager.conf"
       - "{{ wazuh_base_path }}/manager.env"
+      - "{{ wazuh_base_path }}/manager-credentials.env"
+      - "{{ wazuh_certs_path }}/root-ca.pem"
+      - "{{ wazuh_certs_path }}/remoted-chain.pem"
+      - "{{ wazuh_certs_path }}/apid.pem"
       - "{{ devture_systemd_docker_base_systemd_path }}/{{ wazuh_manager_identifier }}.service"
 
 - name: Remember whether Wazuh manager container is stale
@@ -168,6 +132,7 @@
       {{
         wazuh_manager_config_result.changed | default(false)
         or wazuh_manager_env_result.changed | default(false)
+        or wazuh_certs_certificates_result.changed | default(false)
         or wazuh_manager_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_manager_container_image_pull_result_command.changed | default(false)
         or wazuh_manager_systemd_service_result.changed | default(false)

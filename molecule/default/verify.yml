@@ -124,7 +124,7 @@
 
         - name: Query the version of the running Wazuh manager
           ansible.builtin.command:
-            cmd: docker exec wazuh-manager /var/ossec/bin/wazuh-control info
+            cmd: docker exec wazuh-manager /var/wazuh-manager/bin/wazuh-manager-control info
           register: wazuh_molecule_manager_version_reported
           changed_when: false
 
@@ -142,9 +142,7 @@
         # An OpenSearch node answers on its HTTP port long before its cluster is
         # usable, and it answers `/` without any authentication at all. What is
         # asserted here is that the cluster reached a usable state AND that it
-        # accepts the password this scenario configured - which is only possible if
-        # the role's rendered internal_users.yml replaced the demo one the image
-        # ships (whose admin hash is for the well-known `SecretPassword`).
+        # accepts the password this scenario configured.
         ############################################################
 
         - name: Wait for the Wazuh indexer cluster to become usable
@@ -193,18 +191,15 @@
             fail_msg: "The indexer answered {{ wazuh_molecule_cluster_health_wrong_password.status }} to a wrong password"
             success_msg: "The indexer rejects a wrong admin password"
 
-        # The image ships its own /usr/share/wazuh-indexer/config/opensearch.yml,
-        # which is a near-clone of what this role renders. The port ranges are the
-        # settings that tell them apart: the role asks for ranges, the image's own
-        # file does not set either one at all, so an indexer running the image's
-        # file would report the OpenSearch defaults of 9200 and 9300.
-        #
-        # The certificate paths would discriminate too - the image's file names
-        # `indexer.pem` where the role names `wazuh.indexer.pem` - but the security
-        # plugin redacts its own `plugins.security.*` settings from this endpoint.
-        # It does not need asserting: the role mounts only `wazuh.indexer.pem`, so
-        # an indexer running the image's file would not find a certificate at all
-        # and the cluster above could not have come up.
+        - name: Ask the Wazuh indexer who the manager's user is
+          ansible.builtin.uri:
+            url: "{{ wazuh_molecule_indexer_url }}/_plugins/_security/authinfo"
+            method: GET
+            url_username: wazuh-manager
+            url_password: "{{ wazuh_manager_indexer_password }}"
+            force_basic_auth: true
+            validate_certs: false
+
         - name: Read the settings the Wazuh indexer node is running with
           ansible.builtin.uri:
             url: "{{ wazuh_molecule_indexer_url }}/_nodes/_local/settings?flat_settings=true"
@@ -215,18 +210,13 @@
             validate_certs: false
           register: wazuh_molecule_indexer_settings
 
-        - name: Assert the Wazuh indexer is running the role's rendered opensearch.yml
+        - name: Assert the Wazuh indexer is running with the additional environment variables
           vars:
             settings: "{{ (wazuh_molecule_indexer_settings.json.nodes.values() | list | first).settings }}"
           ansible.builtin.assert:
-            that:
-              - settings['http.port'] | default('') == '9200-9299'
-              - settings['transport.tcp.port'] | default('') == '9300-9399'
-            fail_msg: >-
-              The indexer is not running the settings this role renders.
-              http.port={{ settings['http.port'] | default('<unset>') }}
-              transport.tcp.port={{ settings['transport.tcp.port'] | default('<unset>') }}
-            success_msg: "The indexer is running the role's rendered opensearch.yml"
+            that: settings['cluster.max_shards_per_node'] | default('') == '1234'
+            fail_msg: "The indexer is running with cluster.max_shards_per_node={{ settings['cluster.max_shards_per_node'] | default('<unset>') }}"
+            success_msg: "The indexer is running with the additional environment variables"
 
         ############################################################
         # The manager
@@ -235,51 +225,48 @@
         - name: Authenticate against the Wazuh manager API
           ansible.builtin.uri:
             url: "{{ wazuh_molecule_manager_api_url }}/security/user/authenticate"
-            method: GET
-            url_username: "{{ wazuh_manager_api_username | default('wazuh-wui') }}"
-            url_password: "{{ wazuh_manager_api_password }}"
+            method: POST
+            url_username: "{{ item.username }}"
+            url_password: "{{ item.password }}"
             force_basic_auth: true
             validate_certs: false
-          register: wazuh_molecule_manager_token
-          until: wazuh_molecule_manager_token.status == 200
+          register: wazuh_molecule_manager_tokens
+          until: wazuh_molecule_manager_tokens.status == 200
           retries: 30
           delay: 5
           failed_when: false
+          loop:
+            - {username: wazuh, password: "{{ wazuh_manager_api_admin_password }}"}
+            - {username: wazuh-internal-client, password: "{{ wazuh_manager_api_internal_client_password }}"}
+          loop_control:
+            label: "{{ item.username }}"
 
-        # The image's own default password for this account is a different one, so
-        # a token here proves API_PASSWORD from the role's rendered manager.env
-        # reached the process.
-        - name: Assert the Wazuh manager API accepts the configured password
+        - name: Assert the Wazuh manager API accepts the configured passwords
           ansible.builtin.assert:
-            that:
-              - wazuh_molecule_manager_token.status == 200
-              - wazuh_molecule_manager_token.json.data.token | default('') | length > 0
-            fail_msg: "The manager API answered {{ wazuh_molecule_manager_token.status }} to the configured credentials"
-            success_msg: "The manager API issued a token for the configured credentials"
+            that: wazuh_molecule_manager_tokens.results | map(attribute='status') | unique | list == [200]
+            fail_msg: "The manager API answered {{ wazuh_molecule_manager_tokens.results | map(attribute='status') | list }} to the configured credentials"
+            success_msg: "The manager API issued tokens for the configured credentials"
+
+        - name: Remember the Wazuh manager API token
+          ansible.builtin.set_fact:
+            wazuh_molecule_manager_token: "{{ wazuh_molecule_manager_tokens.results[0].json.data.token }}"
 
         - name: Ask the Wazuh manager API for a token with the wrong password
           ansible.builtin.uri:
             url: "{{ wazuh_molecule_manager_api_url }}/security/user/authenticate"
-            method: GET
-            url_username: "{{ wazuh_manager_api_username | default('wazuh-wui') }}"
-            url_password: "not-{{ wazuh_manager_api_password }}"
+            method: POST
+            url_username: wazuh
+            url_password: "not-{{ wazuh_manager_api_admin_password }}"
             force_basic_auth: true
             validate_certs: false
             status_code: [401, 403]
-          register: wazuh_molecule_manager_token_wrong_password
-
-        - name: Assert the Wazuh manager API rejects the wrong password
-          ansible.builtin.assert:
-            that: wazuh_molecule_manager_token_wrong_password.status in [401, 403]
-            fail_msg: "The manager API answered {{ wazuh_molecule_manager_token_wrong_password.status }} to a wrong password"
-            success_msg: "The manager API rejects a wrong password"
 
         - name: Read the version the Wazuh manager API reports
           ansible.builtin.uri:
             url: "{{ wazuh_molecule_manager_api_url }}/"
             method: GET
             headers:
-              Authorization: "Bearer {{ wazuh_molecule_manager_token.json.data.token }}"
+              Authorization: "Bearer {{ wazuh_molecule_manager_token }}"
             validate_certs: false
           register: wazuh_molecule_manager_api_info
 
@@ -291,36 +278,25 @@
               the role pins {{ wazuh_defaults.wazuh_version }}
             success_msg: "The manager API reports {{ wazuh_defaults.wazuh_version }}"
 
-        # The running configuration, read back out of the process rather than off
-        # disk. `email_from` comes from this scenario's
-        # `wazuh_manager_ossec_xml_replacements_custom`, and `use_password` from
-        # the role's own default replacement reacting to `wazuh_enrollment_password`
-        # being set. The base wazuh_manager.conf this role ships says
-        # `wazuh@example.wazuh.com` and `no` respectively.
         - name: Read the configuration the Wazuh manager is running with
-          ansible.builtin.uri:
-            url: "{{ wazuh_molecule_manager_api_url }}/manager/configuration?section={{ item }}"
-            method: GET
-            headers:
-              Authorization: "Bearer {{ wazuh_molecule_manager_token.json.data.token }}"
-            validate_certs: false
+          ansible.builtin.command:
+            cmd: docker exec wazuh-manager /var/wazuh-manager/bin/wazuh-manager-conf dump
           register: wazuh_molecule_manager_running_config
-          loop:
-            - global
-            - auth
+          changed_when: false
 
-        - name: Assert the Wazuh manager is running the role's rendered ossec.conf
+        - name: Assert the Wazuh manager is running the role's rendered configuration
           vars:
-            running_config: "{{ wazuh_molecule_manager_running_config.results | map(attribute='json') | list | to_json }}"
+            running_config: "{{ wazuh_molecule_manager_running_config.stdout | from_json }}"
           ansible.builtin.assert:
             that:
-              - "'molecule-wazuh@example.invalid' in running_config"
-              - "'wazuh@example.wazuh.com' not in running_config"
-              - "'\"use_password\": \"yes\"' in running_config"
-            fail_msg: "The manager is not running the ossec.conf this role rendered: {{ running_config }}"
-            success_msg: >-
-              The manager is running the role's XPath replacements
-              (a custom one, and use_password flipped by wazuh_enrollment_password)
+              - running_config.global.agents_disconnection_time == '33m'
+              - running_config.auth.use_password | bool
+              - not running_config.remote.legacy.enabled | bool
+              - not running_config['vulnerability-detection'].enabled | bool
+              - running_config.indexer.hosts == ['https://wazuh.indexer:9200']
+              - running_config.cluster.node_name == 'manager'
+            fail_msg: "The manager is not running the configuration this role rendered: {{ running_config }}"
+            success_msg: "The manager is running the role's configuration, including its extension"
 
         - name: Read the manager-side files the role installs
           ansible.builtin.command:
@@ -328,9 +304,7 @@
           register: wazuh_molecule_manager_files
           changed_when: false
           loop:
-            - /var/ossec/etc/authd.pass
-            - /var/ossec/etc/shared/default/agent.conf
-            - /var/ossec/etc/rules/local_rules.xml
+            - /etc/wazuh-manager/shared/default/agent.conf
             - /molecule-extra/manager-marker.txt
 
         - name: Assert the manager-side files carry what the role was configured with
@@ -338,30 +312,25 @@
             contents: "{{ dict(wazuh_molecule_manager_files.results | map(attribute='item') | zip(wazuh_molecule_manager_files.results | map(attribute='stdout'))) }}"
           ansible.builtin.assert:
             that:
-              - contents['/var/ossec/etc/authd.pass'] | trim == wazuh_enrollment_password
-              - "'i-052a1838c' in contents['/var/ossec/etc/shared/default/agent.conf']"
-              - "'rule id=\"100001\"' in contents['/var/ossec/etc/rules/local_rules.xml']"
+              - "'/var/log/molecule-9f2c41.log' in contents['/etc/wazuh-manager/shared/default/agent.conf']"
               - "'molecule-manager-marker-9f2c41' in contents['/molecule-extra/manager-marker.txt']"
             fail_msg: "A manager-side file the role installs is missing or wrong: {{ contents }}"
             success_msg: >-
-              The enrollment password, the remote agent configuration, the custom rule
-              and the additional volume all reached the manager container
+              The remote agent configuration and the additional volume reached the manager container
 
-        - name: Read the custom integrations the role installs
+        # Agents refuse a manager whose certificate does not have the name they connect to.
+        - name: Verify the certificate that the Wazuh manager presents to agents
           ansible.builtin.command:
-            cmd: "docker exec wazuh-manager stat -c '%n %U %G %a' /var/ossec/integrations/custom-element /var/ossec/integrations/custom-element.py"
-          register: wazuh_molecule_manager_integrations
+            cmd: >-
+              docker exec wazuh-manager openssl s_client -connect localhost:1517
+              -CAfile /etc/wazuh-manager/certs/root-ca.pem
+              -verify_hostname {{ item }} -verify_return_error
+          register: wazuh_molecule_agent_certificate
           changed_when: false
-
-        # wazuh-integratord refuses to run an integration script that is not owned
-        # by root with group wazuh, which is what the role's defaults arrange for.
-        - name: Assert the custom integrations are installed the way wazuh-integratord needs
-          ansible.builtin.assert:
-            that:
-              - "'/var/ossec/integrations/custom-element root wazuh 750' in wazuh_molecule_manager_integrations.stdout"
-              - "'/var/ossec/integrations/custom-element.py root wazuh 750' in wazuh_molecule_manager_integrations.stdout"
-            fail_msg: "The custom integrations are not installed as root:wazuh 0750: {{ wazuh_molecule_manager_integrations.stdout }}"
-            success_msg: "The custom integrations are installed as root:wazuh 0750"
+          failed_when: "'Verify return code: 0 (ok)' not in wazuh_molecule_agent_certificate.stdout"
+          loop:
+            - wazuh.molecule.local
+            - wazuh.manager
 
         ############################################################
         # The dashboard
@@ -380,6 +349,7 @@
             follow_redirects: none
             validate_certs: false
             status_code: 200
+            return_content: true
           register: wazuh_molecule_dashboard_http
           until: wazuh_molecule_dashboard_http.status == 200
           retries: 60
@@ -388,11 +358,13 @@
 
         - name: Assert the Wazuh dashboard answers on the port the role was configured with
           ansible.builtin.assert:
-            that: wazuh_molecule_dashboard_http.status == 200
+            that:
+              - wazuh_molecule_dashboard_http.status == 200
+              - "'/wazuh/bootstrap.js' in wazuh_molecule_dashboard_http.content"
             fail_msg: >-
               The dashboard answered {{ wazuh_molecule_dashboard_http.status | default('nothing') }}
-              on {{ wazuh_molecule_dashboard_url }}/app/login
-            success_msg: "The dashboard answers 200 on /app/login"
+              on {{ wazuh_molecule_dashboard_url }}/app/login, or its links lack the path prefix
+            success_msg: "The dashboard answers 200 on /app/login, with the path prefix in its links"
 
         ############################################################
         # What the systemd units asked Docker for
@@ -419,6 +391,7 @@
               - manager.Config.Labels['molecule.extra-argument'] | default('') == 'manager'
               # The API port, published where the role was told to publish it
               - manager.NetworkSettings.Ports['55000/tcp'] | default([]) | map(attribute='HostPort') | list == ['55099']
+              - manager.NetworkSettings.Ports['1517/tcp'] | default([]) | map(attribute='HostPort') | list == ['1599']
             fail_msg: "The manager container was not created the way the role asked: {{ manager.Mounts }} {{ manager.Config.Labels }} {{ manager.NetworkSettings.Ports }}"
             success_msg: "The manager container carries the additional volume read-only, the extra argument and the published API port"
 
@@ -526,7 +499,7 @@
         # Whatever went wrong, the reason is almost always in the systemd service log.
         - name: Retrieve the Wazuh systemd service log
           ansible.builtin.command:
-            cmd: journalctl --no-pager --output=cat --unit=wazuh.service
+            cmd: journalctl --no-pager --output=cat --lines=300 {{ wazuh_verify_units | map('regex_replace', '^', '--unit=') | join(' ') }}
           register: wazuh_service_log
           changed_when: false
 

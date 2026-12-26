@@ -1,0 +1,49 @@
+{#
+SPDX-FileCopyrightText: 2026 spatterlight
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+global:
+  agents_disconnection_time: 15m
+
+logging:
+  log_format: plain
+
+remote:
+  https:
+    port: {{ wazuh_manager_agent_https_port }}
+    bind_addr: 0.0.0.0
+    global_prefix: /wazuh-manager/
+    certificate: /etc/wazuh-manager/certs/remoted.pem
+    key: /etc/wazuh-manager/certs/remoted-key.pem
+    ca_certificate: /etc/wazuh-manager/certs/root-ca.pem
+  agents:
+    allow_higher_versions: false
+
+vulnerability-detection:
+  enabled: true
+  feed-update-interval: 60m
+
+indexer:
+  hosts:
+    - {{ wazuh_manager_indexer_url | to_json }}
+  ssl:
+    certificate_authorities:
+      - /etc/wazuh-manager/certs/indexer-ca.pem
+
+auth:
+  disabled: false
+  use_source_ip: false
+  purge: true
+  use_password: true
+
+cluster:
+  name: wazuh
+  node_name: manager
+  node_type: master
+  key: ""
+  port: 1516
+  bind_addr: wazuh.manager
+  nodes:
+    - wazuh.manager
+  hidden: false

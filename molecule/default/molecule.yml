@@ -47,16 +47,19 @@ provisioner:
         # told apart from one the container image or the role default
         # produced. See molecule/README.md.
 
-        wazuh_indexer_admin_password: "c8ww87xpBnC0ao1p3WL1OCoCGXwgCDYpa11cjT1Y3dP1xY6g7zUyGZSNgafDrTK!"
-        wazuh_indexer_kibanaserver_password: "EZBcxkhqV6gsaKZPg6wJGG66TUqJXpmFCHs1xSNsVoRsoue7ZpEzj9kR2G7Wz8V!"
-        wazuh_manager_api_password: "Cw7pBmlsnBGXreGfVN8GGrwoYvI03D3XuvEMo6MJ53nhez7tqElJPmitz2At5Ot!"
+        wazuh_indexer_admin_password: "mX7vQ2kL9pRtW4zN8bYcJ5hG.admin"
+        wazuh_indexer_kibanaserver_password: "pT3nB8wKx6VqZ1mD7rHfS9yC.kibana"
+        wazuh_manager_indexer_password: "gK5sJ2hF8dLzQ7xV4bNwR1tM.manager"
+        wazuh_manager_api_admin_password: "rW9cY4mP6kTqX2vB8nLsD5jH.api"
+        wazuh_manager_api_internal_client_password: "zN6fG3tR7yKpM1wQ9xVbC4sL.client"
+        wazuh_dashboard_cookie_password: eM4rT8yU2iO6pA9sD3fG7hJ1kL5zX0cV
+        wazuh_dashboard_ai_assistant_encryption_key: YWktYXNzaXN0YW50LWtleS1vZi0zMi1ieXRlcy0wMDE=
 
-        wazuh_indexer_admin_password_salt: "3tYCPUOl9UOjLWVjKptmvf"
-        wazuh_indexer_kibanaserver_password_salt: "xRA72EkyJEHeYwM4jSxVK6"
+        # The role's default of 2g is a lot for a CI runner.
+        wazuh_indexer_opensearch_java_opts: "-Xms1g -Xmx1g"
 
-        # A single-node OpenSearch on a CI runner. The role's default of 1g
-        # would be refused alongside the manager and the dashboard.
-        wazuh_indexer_opensearch_java_opts: "-Xms512m -Xmx512m"
+        wazuh_indexer_environment_variables_additional_variables: |
+          cluster.max_shards_per_node=1234
 
         # Not the role's default of 5601. verify.yml reaches the dashboard
         # through the host bind port below, which is mapped to this container
@@ -78,34 +81,23 @@ provisioner:
         wazuh_dashboard_container_labels_traefik_docker_network: wazuh-molecule-traefik
         wazuh_dashboard_container_labels_traefik_priority: 4711
 
-        # Agent enrollment, remote agent configuration, custom rules and custom
-        # integrations - the manager-side features.
-        wazuh_enrollment_password: eHpdDqve4PdYlmEtcLRnWzP2yEVDGMv3oUKlwsVrev81EQxHD2Rpm37HfDCnuk2X
+        # Agent enrollment and remote agent configuration.
+        wazuh_manager_agent_https_host_bind_port: "127.0.0.1:1599"
 
         wazuh_agent_conf: |
-          <agent_config name="92603de31548">
-            <labels>
-              <label key="aws.instance-id">i-052a1838c</label>
-              <label key="network.ip">172.17.0.0</label>
-            </labels>
+          <agent_config os="Linux">
+            <localfile>
+              <location>/var/log/molecule-9f2c41.log</location>
+              <log_format>syslog</log_format>
+            </localfile>
           </agent_config>
 
-        wazuh_rules:
-          - file: local_rules.xml
-            contents: |
-              <group name="local,">
-                <rule id="100001" level="3">
-                  <description>Custom rule example</description>
-                </rule>
-              </group>
-
-        wazuh_integrations:
-          - name: custom-element
-            src: "{{ role_path }}/files/integrations/element/custom-element"
-            mode: "0750"
-          - name: custom-element.py
-            src: "{{ role_path }}/files/integrations/element/custom-element.py"
-            mode: "0750"
+        # Vulnerability detection downloads about 10 GB of data.
+        wazuh_manager_configuration_extension_yaml: |
+          global:
+            agents_disconnection_time: 33m
+          vulnerability-detection:
+            enabled: false
 
         # prepare.yml creates these files. They exercise both accepted shapes
         # of the additional-volumes lists: the documented `options` key and the
@@ -120,14 +112,6 @@ provisioner:
             src: /molecule-extra/dashboard-marker.txt
             dst: /molecule-extra/dashboard-marker.txt
             readonly: true
-
-        # The base wazuh_manager.conf this role ships already carries the
-        # indexer URL and so cannot tell a rendered ossec.conf apart from the
-        # shipped one. This custom replacement can: nothing but the XPath
-        # machinery in tasks/install_manager.yml could have produced it.
-        wazuh_manager_ossec_xml_replacements_custom:
-          - xpath: /ossec_config/global/email_from
-            value: molecule-wazuh@example.invalid
 
         wazuh_manager_container_extra_arguments:
           - "--label=molecule.extra-argument=manager"

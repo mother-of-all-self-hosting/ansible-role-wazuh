@@ -10,7 +10,7 @@ This is an [Ansible](https://www.ansible.com/) role which installs [Wazuh](https
 
 The role deploys the full Wazuh single-node topology:
 
-- **Wazuh Manager** — SIEM engine, agent enrollment, rules engine, Filebeat forwarder
+- **Wazuh Manager** — SIEM engine, agent enrollment
 - **Wazuh Indexer** — OpenSearch-based event storage and search
 - **Wazuh Dashboard** — Web UI (OpenSearch Dashboards + Wazuh plugin)
 

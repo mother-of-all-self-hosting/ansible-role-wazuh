@@ -27,12 +27,9 @@
     - name: Install Wazuh dashboard
       when: wazuh_dashboard_enabled | bool
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/install_dashboard.yml"
-    - name: Configure Wazuh agent enrollment and rules
+    - name: Configure Wazuh agents
       when: wazuh_manager_enabled | bool
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/agent_config.yml"
-    - name: Install Wazuh custom integrations
-      when: wazuh_manager_enabled | bool and wazuh_integrations | length > 0
-      ansible.builtin.include_tasks: "{{ role_path }}/tasks/integrations.yml"
 
 - name: Perform Wazuh uninstallation tasks
   when: not wazuh_enabled | bool
