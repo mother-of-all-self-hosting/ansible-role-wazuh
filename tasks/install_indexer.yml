@@ -26,7 +26,13 @@
     group: root
   register: wazuh_indexer_env_result
 
-- name: Ensure vm.max_map_count is set for OpenSearch
+- name: Check the current vm.max_map_count value
+  ansible.builtin.slurp:
+    src: /proc/sys/vm/max_map_count
+  register: wazuh_indexer_max_map_count_result
+
+- name: Ensure vm.max_map_count is high enough for OpenSearch
+  when: wazuh_indexer_max_map_count_result.content | b64decode | int < 262144
   ansible.posix.sysctl:
     name: vm.max_map_count
     value: "262144"
