@@ -1,0 +1,269 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Fail if there is no Wazuh 4.x data
+  ansible.builtin.fail:
+    msg: "Could not find Wazuh 4.x data in `{{ wazuh_data_path }}`, so there is nothing to upgrade."
+  when: not wazuh_upgrade_stat_results.results[3].stat.exists
+
+- name: Fail if a backup from an earlier Wazuh upgrade exists
+  ansible.builtin.fail:
+    msg: >-
+      Detected that a left-over `{{ item.item }}` exists.
+      Restore it if the previous upgrade went wrong, or delete it if it went well.
+  when: item.stat.exists
+  with_items: "{{ wazuh_upgrade_stat_results.results[1:3] }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: List the containers in the Wazuh container network
+  ansible.builtin.command:
+    cmd: "{{ devture_systemd_docker_base_host_command_docker }} network inspect --format='{{ '{{' }}range .Containers{{ '}}' }}{{ '{{' }}println .Name{{ '}}' }}{{ '{{' }}end{{ '}}' }}' {{ wazuh_container_network }}"
+  register: wazuh_upgrade_network_result
+  changed_when: false
+  failed_when: false
+
+- name: Fail if other containers are in the Wazuh container network
+  vars:
+    wazuh_upgrade_other_containers: "{{ wazuh_upgrade_network_result.stdout_lines | select | difference([wazuh_manager_identifier, wazuh_indexer_identifier, wazuh_dashboard_identifier]) }}"
+  ansible.builtin.fail:
+    msg: >-
+      These containers are in the `{{ wazuh_container_network }}` container network: {{ wazuh_upgrade_other_containers | join(', ') }}.
+      A Wazuh agent in there would enroll again during the upgrade, which makes it fail. Stop them first.
+      If none of them is a Wazuh agent, you can continue by passing `-e wazuh_force_upgrade=true` to the playbook.
+  when: wazuh_upgrade_other_containers | length > 0 and not wazuh_force_upgrade | default(false) | bool
+
+- name: Ensure container images for the Wazuh upgrade are pulled via community.docker.docker_image_pull
+  when: devture_systemd_docker_base_container_image_pull_method == 'ansible-module'
+  community.docker.docker_image_pull:
+    name: "{{ item }}"
+    pull: always
+  with_items: "{{ wazuh_upgrade_container_images }}"
+  register: wazuh_upgrade_container_image_pull_result_ansible_module
+  retries: "{{ devture_playbook_help_container_retries_count }}"
+  delay: "{{ devture_playbook_help_container_retries_delay }}"
+  until: wazuh_upgrade_container_image_pull_result_ansible_module is not failed
+
+- name: Ensure container images for the Wazuh upgrade are pulled via ansible.builtin.command
+  when: devture_systemd_docker_base_container_image_pull_method == 'command'
+  ansible.builtin.command:
+    cmd: "{{ devture_systemd_docker_base_host_command_docker }} pull {{ item }}"
+  with_items: "{{ wazuh_upgrade_container_images }}"
+  register: wazuh_upgrade_container_image_pull_result_command
+  retries: "{{ devture_playbook_help_container_retries_count }}"
+  delay: "{{ devture_playbook_help_container_retries_delay }}"
+  until: wazuh_upgrade_container_image_pull_result_command is not failed
+  changed_when: "'Downloaded newer image' in wazuh_upgrade_container_image_pull_result_command.stdout"
+
+- name: Ensure exports from an earlier Wazuh upgrade are removed
+  ansible.builtin.file:
+    path: "{{ wazuh_base_path }}/upgrade-export"
+    state: absent
+
+- name: Ensure the Wazuh export directory exists
+  ansible.builtin.file:
+    path: "{{ wazuh_base_path }}/upgrade-export"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+
+- name: Ensure the Wazuh migration tool is installed
+  ansible.builtin.copy:
+    src: "{{ role_path }}/files/wazuh-migrate-identity.py"
+    dest: "{{ wazuh_base_path }}/upgrade-export/wazuh-migrate-identity.py"
+    mode: "0600"
+    owner: root
+    group: root
+
+- name: Check what can be exported from Wazuh 4.x
+  ansible.builtin.command:
+    cmd: "{{ wazuh_upgrade_export_command }} --dry-run"
+  register: wazuh_upgrade_export_dry_run_result
+  changed_when: false
+  failed_when: wazuh_upgrade_export_dry_run_result.rc != 0 and 'nothing to migrate' not in wazuh_upgrade_export_dry_run_result.stderr
+
+- name: Compare custom Wazuh 4.x files with the original ones
+  vars:
+    script: |
+      cp -a /var/ossec/data_tmp/permanent/var/ossec /original
+      cd /var/ossec/data_tmp/exclusion/var/ossec
+      find etc integrations -type f | while read -r file; do install -D "/var/ossec/$file" "/original/$file"; done
+      for path in etc/rules etc/decoders etc/lists integrations; do
+        diff -rq -x '*.cdb' -x __pycache__ "/original/$path" "/var/ossec/$path"
+      done
+  ansible.builtin.command:
+    cmd: >-
+      {{ devture_systemd_docker_base_host_command_docker }} run --rm --name={{ wazuh_manager_identifier }}-compare
+      --log-driver=none
+      --network=none
+      --mount type=bind,src={{ wazuh_data_path }}/manager/etc,dst=/var/ossec/etc,readonly
+      --mount type=bind,src={{ wazuh_data_path }}/manager/integrations,dst=/var/ossec/integrations,readonly
+      --entrypoint=/bin/bash
+      {{ wazuh_upgrade_v4_manager_container_image }}
+      -c {{ script | quote }}
+  register: wazuh_upgrade_custom_files_result
+  changed_when: false
+  failed_when: wazuh_upgrade_custom_files_result.rc not in [0, 1]
+
+- name: Determine what cannot be moved to the new Wazuh version
+  vars:
+    review: "{{ wazuh_upgrade_export_dry_run_result.stdout_lines | select('match', '^  - ') | map('regex_replace', '^  - ', '') | list }}"
+    custom_files: >-
+      {{
+        wazuh_upgrade_custom_files_result.stdout_lines
+        | reject('match', '^Only in /original/')
+        | map('regex_replace', '^Files .* and (.*) differ$', '\1')
+        | map('regex_replace', '^Only in (.*): (.*)$', '\1/\2')
+        | map('regex_replace', '^', 'custom file: ')
+        | list
+      }}
+    removed_features: "{{ review | select('match', '^4[.]x ossec[.]conf: ') | reject('search', 'monitored its own host') | list }}"
+  ansible.builtin.set_fact:
+    wazuh_upgrade_blockers: "{{ custom_files + removed_features }}"
+    wazuh_upgrade_notes: "{{ custom_files + review }}"
+
+- name: Fail if something cannot be moved to the new Wazuh version
+  ansible.builtin.fail:
+    msg: "{{ ['Your Wazuh 4.x installation has customizations which do not work with Wazuh ' ~ wazuh_version ~ ', and need to be recreated by hand. Nothing was changed. To upgrade without them, pass `-e wazuh_force_upgrade=true` to the playbook.'] + wazuh_upgrade_blockers }}"
+  when: wazuh_upgrade_blockers | length > 0 and not wazuh_force_upgrade | default(false) | bool
+
+- name: Ensure the Wazuh 4.x containers are stopped cleanly
+  ansible.builtin.command:
+    cmd: "{{ devture_systemd_docker_base_host_command_docker }} stop -t 60 {{ item }}"
+  with_items:
+    - "{{ wazuh_dashboard_identifier }}"
+    - "{{ wazuh_manager_identifier }}"
+    - "{{ wazuh_indexer_identifier }}"
+  register: wazuh_upgrade_stop_result
+  changed_when: wazuh_upgrade_stop_result.rc == 0
+  failed_when: wazuh_upgrade_stop_result.rc != 0 and 'No such container' not in wazuh_upgrade_stop_result.stderr
+
+- name: Ensure the Wazuh 4.x systemd services are stopped
+  ansible.builtin.systemd:
+    name: "{{ item }}.service"
+    state: stopped
+  with_items:
+    - "{{ wazuh_dashboard_identifier }}"
+    - "{{ wazuh_manager_identifier }}"
+    - "{{ wazuh_indexer_identifier }}"
+  register: wazuh_upgrade_stop_service_result
+  failed_when: wazuh_upgrade_stop_service_result.failed | default(false) and 'Could not find the requested service' not in wazuh_upgrade_stop_service_result.msg | default('')
+
+- name: Export agents, groups and API users from Wazuh 4.x
+  ansible.builtin.command:
+    cmd: "{{ wazuh_upgrade_export_command }}"
+  register: wazuh_upgrade_export_result
+  changed_when: wazuh_upgrade_export_result.rc == 0
+  failed_when: wazuh_upgrade_export_result.rc != 0 and 'nothing to migrate' not in wazuh_upgrade_export_result.stderr
+
+- name: Mark the Wazuh upgrade as started
+  ansible.builtin.copy:
+    content: started
+    dest: "{{ wazuh_base_path }}/.upgrade-in-progress"
+    mode: "0600"
+    owner: root
+    group: root
+
+- name: Rename the Wazuh 4.x data and certificates
+  ansible.builtin.command:
+    argv: [mv, -T, "{{ item.src }}", "{{ item.dest }}"]
+    creates: "{{ item.dest }}"
+  with_items:
+    - {src: "{{ wazuh_data_path }}", dest: "{{ wazuh_upgrade_data_backup_path }}"}
+    - {src: "{{ wazuh_certs_path }}", dest: "{{ wazuh_upgrade_certs_backup_path }}"}
+
+- name: Remove the Wazuh 4.x certificate generator
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/uninstall_unit.yml"
+  vars:
+    wazuh_unit_name: "{{ wazuh_identifier }}-certs-generator.service"
+
+- name: Install the new Wazuh version without publishing the manager's ports
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/{{ wazuh_upgrade_tasks_file }}.yml"
+  vars:
+    wazuh_manager_agent_https_host_bind_port: ""
+    wazuh_manager_agent_host_bind_port: ""
+    wazuh_manager_authd_host_bind_port: ""
+    wazuh_manager_api_host_bind_port: ""
+    wazuh_manager_container_additional_networks: []
+  loop:
+    - install_common
+    - certs
+    - install_indexer
+    - install_manager
+  loop_control:
+    loop_var: wazuh_upgrade_tasks_file
+
+- name: Ensure the Wazuh manager API has no rate limit during the import
+  ansible.builtin.blockinfile:
+    path: "{{ wazuh_data_path }}/manager/api_configuration/api.yaml"
+    marker: "# {mark} upgrade-wazuh"
+    block: |
+      access:
+        max_request_per_minute: 0
+
+- name: Ensure the Wazuh indexer and manager are started
+  ansible.builtin.systemd:
+    name: "{{ item }}.service"
+    state: restarted
+    daemon_reload: true
+  with_items:
+    - "{{ wazuh_indexer_identifier }}"
+    - "{{ wazuh_manager_identifier }}"
+
+- name: Wait for the Wazuh manager to accept agents
+  vars:
+    script: |
+      token=$(curl -ks -K - -X POST "https://localhost:{{ wazuh_manager_api_port }}/security/user/authenticate?raw=true")
+      curl -ks -H "Authorization: Bearer $token" "https://localhost:{{ wazuh_manager_api_port }}/cluster/{{ wazuh_manager_configuration.cluster.node_name }}/status"
+  ansible.builtin.command:
+    cmd: "{{ devture_systemd_docker_base_host_command_docker }} exec -i {{ wazuh_manager_identifier }} /bin/bash -c {{ script | quote }}"
+    stdin: "user = \"wazuh:{{ wazuh_manager_api_admin_password }}\""
+  register: wazuh_upgrade_manager_status_result
+  retries: 60
+  delay: 10
+  until: >-
+    wazuh_upgrade_manager_status_result.stdout is search('"wazuh-manager-authd": *[{][^}]*"ready": *true')
+  changed_when: false
+  no_log: true
+
+- name: Wait for the Wazuh manager to process events
+  ansible.builtin.wait_for:
+    path: "{{ wazuh_data_path }}/manager/logs/wazuh-manager.log"
+    search_regex: Event processing is now active
+    timeout: 600
+
+- name: Import agents, groups and API users
+  when: wazuh_upgrade_export_result.rc == 0
+  block:
+    - name: Copy the Wazuh 4.x export to the manager container
+      ansible.builtin.command:
+        cmd: "{{ devture_systemd_docker_base_host_command_docker }} cp {{ wazuh_base_path }}/upgrade-export {{ wazuh_manager_identifier }}:/tmp/upgrade"
+      changed_when: true
+
+    - name: Import the Wazuh 4.x export
+      ansible.builtin.command:
+        cmd: >-
+          {{ devture_systemd_docker_base_host_command_docker }} exec -i {{ wazuh_manager_identifier }}
+          /var/wazuh-manager/framework/python/bin/python3 /tmp/upgrade/wazuh-migrate-identity.py
+          import /tmp/upgrade/bundle --with-rbac --api-password-file=-
+        stdin: "{{ wazuh_manager_api_admin_password }}"
+      register: wazuh_upgrade_import_result
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Fail if the Wazuh 4.x export could not be imported
+      ansible.builtin.fail:
+        msg: "{{ ['Importing the Wazuh 4.x data failed. Run the playbook with `--tags=upgrade-wazuh` again to see how to recover.'] + wazuh_upgrade_import_result.stdout_lines + wazuh_upgrade_import_result.stderr_lines }}"
+      when: wazuh_upgrade_import_result.rc != 0
+
+- name: Mark the Wazuh 4.x data as imported
+  ansible.builtin.copy:
+    content: imported
+    dest: "{{ wazuh_base_path }}/.upgrade-in-progress"
+    mode: "0600"
+    owner: root
+    group: root

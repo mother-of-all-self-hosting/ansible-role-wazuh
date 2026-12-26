@@ -13,21 +13,10 @@
       "matchPackageNames": [
         "wazuh/wazuh-manager",
         "wazuh/wazuh-indexer",
-        "wazuh/wazuh-dashboard",
-        "wazuh/wazuh-certs-generator"
+        "wazuh/wazuh-dashboard"
       ],
       "groupName": "wazuh docker images",
       "groupSlug": "wazuh"
-    },
-    {
-      "description": "This role is built around Wazuh 4.x, and Wazuh 5.0 cannot upgrade a 4.x deployment in place: the manager moves to new paths and a new configuration format, credentials and certificates are provisioned differently, and Filebeat, integratord and XML rules are gone. Upstream still maintains 4.14, so this keeps bumps on the 4.x line until the role is reworked for 5.x. Removing this rule brings the 5.x update back.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": [
-        "wazuh/wazuh-manager",
-        "wazuh/wazuh-indexer",
-        "wazuh/wazuh-dashboard"
-      ],
-      "allowedVersions": "<5"
     }
   ]
 }

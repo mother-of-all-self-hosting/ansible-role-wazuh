@@ -46,6 +46,7 @@ jobs:
         scenario:
           - default
           - default-stale-container
+          - upgrade
       fail-fast: false
 
     env:

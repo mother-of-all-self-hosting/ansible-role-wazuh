@@ -20,22 +20,58 @@
     - { "old": "wazuh_indexer_container_image_force_pull", "new": "<removed> (the new community.docker.docker_image_pull module handles this natively)" }
     - { "old": "wazuh_manager_container_image_force_pull", "new": "<removed> (the new community.docker.docker_image_pull module handles this natively)" }
     - { "old": "wazuh_http_header_x_xss_protection", "new": "<removed> (delete this deprecated X-XSS-Protection setting)" }
+    - { "old": "wazuh_manager_api_password", "new": "wazuh_manager_api_internal_client_password" }
+    - { "old": "wazuh_manager_api_username", "new": "<removed> (Wazuh 5 does not allow changing this username)" }
+    - { "old": "wazuh_manager_indexer_username", "new": "<removed> (Wazuh 5 does not allow changing this username)" }
+    - { "old": "wazuh_dashboard_api_username", "new": "<removed> (Wazuh 5 does not allow changing this username)" }
+    - { "old": "wazuh_dashboard_kibanaserver_username", "new": "<removed> (Wazuh 5 does not allow changing this username)" }
+    - { "old": "wazuh_dashboard_indexer_username", "new": "<removed> (Wazuh 5 does not need this)" }
+    - { "old": "wazuh_dashboard_indexer_password", "new": "<removed> (Wazuh 5 does not need this)" }
+    - { "old": "wazuh_manager_ossec_xml_replacements", "new": "wazuh_manager_configuration_extension_yaml" }
+    - { "old": "wazuh_manager_ossec_xml_replacements_default", "new": "wazuh_manager_configuration_extension_yaml" }
+    - { "old": "wazuh_manager_ossec_xml_replacements_custom", "new": "wazuh_manager_configuration_extension_yaml" }
+    - { "old": "wazuh_indexer_opensearch_yml", "new": "wazuh_indexer_environment_variables_additional_variables" }
+    - { "old": "wazuh_indexer_opensearch_yml_yaml", "new": "wazuh_indexer_environment_variables_additional_variables" }
+    - { "old": "wazuh_indexer_opensearch_yml_extension", "new": "wazuh_indexer_environment_variables_additional_variables" }
+    - { "old": "wazuh_indexer_opensearch_yml_extension_yaml", "new": "wazuh_indexer_environment_variables_additional_variables" }
+    - { "old": "wazuh_indexer_internal_users_yml", "new": "<removed> (Wazuh 5 manages its users itself)" }
+    - { "old": "wazuh_indexer_internal_users_yml_yaml", "new": "<removed> (Wazuh 5 manages its users itself)" }
+    - { "old": "wazuh_indexer_internal_users_yml_extension", "new": "<removed> (Wazuh 5 manages its users itself)" }
+    - { "old": "wazuh_indexer_internal_users_yml_extension_yaml", "new": "<removed> (Wazuh 5 manages its users itself)" }
+    - { "old": "wazuh_indexer_admin_password_salt", "new": "<removed> (Wazuh 5 hashes its passwords itself)" }
+    - { "old": "wazuh_indexer_kibanaserver_password_salt", "new": "<removed> (Wazuh 5 hashes its passwords itself)" }
+    - { "old": "wazuh_dashboard_wazuh_yml", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
+    - { "old": "wazuh_dashboard_wazuh_yml_yaml", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
+    - { "old": "wazuh_dashboard_wazuh_yml_extension", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
+    - { "old": "wazuh_dashboard_wazuh_yml_extension_yaml", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
+    - { "old": "wazuh_certs_yml", "new": "wazuh_manager_agent_certificate_names" }
+    - { "old": "wazuh_certs_yml_yaml", "new": "wazuh_manager_agent_certificate_names" }
+    - { "old": "wazuh_certs_yml_extension", "new": "wazuh_manager_agent_certificate_names" }
+    - { "old": "wazuh_certs_yml_extension_yaml", "new": "wazuh_manager_agent_certificate_names" }
+    - { "old": "wazuh_certs_generator_identifier", "new": "<removed> (certificates are now created without a container)" }
+    - { "old": "wazuh_certs_generator_container_image", "new": "<removed> (certificates are now created without a container)" }
+    - { "old": "wazuh_certs_generator_container_image_tag", "new": "<removed> (certificates are now created without a container)" }
+    - { "old": "wazuh_certs_generator_container_image_registry_prefix", "new": "<removed> (certificates are now created without a container)" }
+    - { "old": "wazuh_certs_generator_container_image_registry_prefix_upstream", "new": "<removed> (certificates are now created without a container)" }
+    - { "old": "wazuh_certs_generator_container_image_registry_prefix_upstream_default", "new": "<removed> (certificates are now created without a container)" }
+    - { "old": "wazuh_manager_filebeat_ssl_verification_mode", "new": "<removed> (Wazuh 5 does not use Filebeat)" }
+    - { "old": "wazuh_manager_syslog_host_bind_port", "new": "<removed> (Wazuh 5 does not receive syslog. Collect it with an agent instead)" }
+    - { "old": "wazuh_manager_syslog_port", "new": "<removed> (Wazuh 5 does not receive syslog. Collect it with an agent instead)" }
+    - { "old": "wazuh_rules", "new": "<removed> (Wazuh 5 does not support XML rules. Recreate them in the dashboard)" }
+    - { "old": "wazuh_integrations", "new": "<removed> (Wazuh 5 does not support integration scripts. Use notifications in the dashboard)" }
+    - { "old": "wazuh_manager_container_uid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
+    - { "old": "wazuh_manager_container_gid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
+    - { "old": "wazuh_indexer_container_uid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
+    - { "old": "wazuh_indexer_container_gid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
+    - { "old": "wazuh_dashboard_container_uid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
+    - { "old": "wazuh_dashboard_container_gid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
+    - { "old": "wazuh_manager_uid", "new": "wazuh_uid" }
+    - { "old": "wazuh_manager_gid", "new": "wazuh_gid" }
 
 - name: Fail if wazuh_version is not a valid semver string
   ansible.builtin.fail:
-    msg: "wazuh_version must be a semver string (e.g. 4.14.1), got: {{ wazuh_version }}"
+    msg: "wazuh_version must be a semver string (e.g. 5.0.0), got: {{ wazuh_version }}"
   when: "not (wazuh_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+$'))"
-
-- name: Fail if required indexer passwords are not set
-  ansible.builtin.fail:
-    msg: >-
-      You need to define a required configuration setting (`{{ item }}`).
-  when: "lookup('vars', item, default='') | string | length == 0"
-  with_items:
-    - wazuh_indexer_admin_password
-    - wazuh_indexer_kibanaserver_password
-    - wazuh_indexer_admin_password_salt
-    - wazuh_indexer_kibanaserver_password_salt
 
 - name: Fail if Wazuh architecture is not supported
   ansible.builtin.fail:
@@ -44,31 +80,54 @@
       This Wazuh role also does not support self-building yet, so it's not possible to make use of it.
   when: "wazuh_architecture not in ['amd64', 'arm64']"
 
-- name: Fail if required manager API password is not set
-  ansible.builtin.fail:
-    msg: "wazuh_manager_api_password must be set when wazuh_manager_enabled is true"
-  when: "wazuh_manager_enabled | bool and wazuh_manager_api_password | length == 0"
-
-- name: Fail if manager API password does not meet Wazuh complexity requirements
+- name: Fail if required Wazuh settings are not defined
   ansible.builtin.fail:
     msg: >-
-      wazuh_manager_api_password must contain at least 8 characters including one uppercase letter,
-      one lowercase letter, one digit, and one special character (Wazuh Error 5007 otherwise).
+      You need to define a required configuration setting (`{{ item.name }}`).
+  when: "item.when | bool and lookup('vars', item.name, default='') | string | length == 0"
+  with_items:
+    - {'name': 'wazuh_indexer_admin_password', when: "{{ wazuh_indexer_enabled }}"}
+    - {'name': 'wazuh_indexer_kibanaserver_password', when: "{{ wazuh_indexer_enabled }}"}
+    - {'name': 'wazuh_manager_indexer_password', when: "{{ wazuh_indexer_enabled | bool or wazuh_manager_enabled | bool }}"}
+    - {'name': 'wazuh_manager_api_admin_password', when: "{{ wazuh_manager_enabled }}"}
+    - {'name': 'wazuh_manager_api_internal_client_password', when: "{{ wazuh_manager_enabled }}"}
+    - {'name': 'wazuh_dashboard_kibanaserver_password', when: "{{ wazuh_dashboard_enabled }}"}
+    - {'name': 'wazuh_dashboard_api_password', when: "{{ wazuh_dashboard_enabled }}"}
+    - {'name': 'wazuh_dashboard_cookie_password', when: "{{ wazuh_dashboard_enabled }}"}
+    - {'name': 'wazuh_dashboard_ai_assistant_encryption_key', when: "{{ wazuh_dashboard_enabled }}"}
+
+- name: Fail if Wazuh passwords do not follow its password rules
+  ansible.builtin.fail:
+    msg: >-
+      `{{ item }}` must have 12 to 64 characters, with at least one uppercase letter, one lowercase letter, one digit and one symbol.
+      The only symbols that Wazuh allows are `. , _ + : @ % ^ = ~ -`.
   when: >-
-    wazuh_manager_enabled | bool and wazuh_manager_api_password | length > 0 and (
-      wazuh_manager_api_password | length < 8
-      or not (wazuh_manager_api_password is search('[A-Z]'))
-      or not (wazuh_manager_api_password is search('[a-z]'))
-      or not (wazuh_manager_api_password is search('[0-9]'))
-      or not (wazuh_manager_api_password is search('[^A-Za-z0-9]'))
+    lookup('vars', item) | length > 0 and (
+      lookup('vars', item) is not match('^[A-Za-z0-9.,_+:@%^=~-]{12,64}$')
+      or lookup('vars', item) is not search('[A-Z]')
+      or lookup('vars', item) is not search('[a-z]')
+      or lookup('vars', item) is not search('[0-9]')
+      or lookup('vars', item) is not search('[^A-Za-z0-9]')
     )
+  with_items:
+    - wazuh_indexer_admin_password
+    - wazuh_indexer_kibanaserver_password
+    - wazuh_manager_indexer_password
+    - wazuh_manager_api_admin_password
+    - wazuh_manager_api_internal_client_password
 
-- name: Fail if manager API password exceeds Wazuh maximum length
+- name: Fail if Wazuh secrets are too short
   ansible.builtin.fail:
-    msg: >-
-      wazuh_manager_api_password must not exceed 64 characters (Wazuh Error 5009 otherwise).
-      Current length: {{ wazuh_manager_api_password | length }}.
-  when: "wazuh_manager_enabled | bool and wazuh_manager_api_password | length > 64"
+    msg: "`{{ item.name }}` must have at least {{ item.length }} characters."
+  when: "lookup('vars', item.name) | length > 0 and lookup('vars', item.name) | length < item.length"
+  with_items:
+    - {'name': 'wazuh_dashboard_cookie_password', 'length': 32}
+    - {'name': 'wazuh_enrollment_password', 'length': 16}
+
+- name: Fail if the encryption key of the Wazuh dashboard's AI assistant is invalid
+  ansible.builtin.fail:
+    msg: "`wazuh_dashboard_ai_assistant_encryption_key` must be 32 bytes in base64. Generate it with `openssl rand -base64 32`."
+  when: wazuh_dashboard_enabled | bool and wazuh_dashboard_ai_assistant_encryption_key is not match('^[A-Za-z0-9+/]{43}=$')
 
 - name: Fail if external indexer URL was not changed when indexer is disabled
   ansible.builtin.fail:
@@ -76,18 +135,6 @@
       wazuh_indexer_enabled is false but wazuh_manager_indexer_url still points at the built-in indexer.
       Set wazuh_manager_indexer_url to your external indexer URL.
   when: "not wazuh_indexer_enabled | bool and wazuh_manager_indexer_url == 'https://wazuh.indexer:9200'"
-
-- name: Fail if wazuh_rules items are missing required fields
-  ansible.builtin.fail:
-    msg: "wazuh_rules items must have 'file' and 'contents' fields (item: {{ item }})"
-  when: "item.file is not defined or item.file | length == 0 or item.contents is not defined"
-  with_items: "{{ wazuh_rules }}"
-
-- name: Fail if wazuh_integrations items are missing required fields
-  ansible.builtin.fail:
-    msg: "wazuh_integrations items must have 'name' and 'src' fields (item: {{ item }})"
-  when: "item.name is not defined or item.name | length == 0 or item.src is not defined or item.src | length == 0"
-  with_items: "{{ wazuh_integrations }}"
 
 - name: Run if Traefik is enabled for Wazuh dashboard
   when: wazuh_dashboard_enabled | bool and wazuh_dashboard_container_labels_traefik_enabled | bool

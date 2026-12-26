@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Check for Wazuh 4.x data and unfinished upgrades
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: wazuh_v4_data_stat_results
+  loop:
+    - "{{ wazuh_base_path }}/.upgrade-in-progress"
+    - "{{ wazuh_data_path }}/manager/etc/ossec.conf"
+    - "{{ wazuh_data_path }}/indexer/config/internal_users.yml"
+    - "{{ wazuh_certs_path }}/.generated"
+
+- name: Fail if an upgrade from Wazuh 4.x is unfinished
+  ansible.builtin.fail:
+    msg: >-
+      An upgrade from Wazuh 4.x was started on this server, but did not finish.
+      Run the playbook with `--tags=upgrade-wazuh` alone. It either continues, or tells you how to recover.
+  when: wazuh_v4_data_stat_results.results[0].stat.exists
+
+- name: Fail if Wazuh 4.x data is found
+  ansible.builtin.fail:
+    msg: >-
+      Found data of Wazuh 4.x, which Wazuh {{ wazuh_version }} cannot use. Nothing was changed.
+      To move your agents, groups and API users to the new version, follow the "Upgrading from Wazuh 4.x to 5.x" section of the role's documentation (`{{ role_path }}/docs/configuring-wazuh.md`).
+      To start from scratch instead, stop the Wazuh services and move `{{ wazuh_data_path }}` and `{{ wazuh_certs_path }}` away.
+  when: wazuh_v4_data_stat_results.results[1:] | selectattr('stat.exists') | list | length > 0

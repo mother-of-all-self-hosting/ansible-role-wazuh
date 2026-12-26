@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+# The role only upgrades when run with the `upgrade-wazuh` tag alone, so this runs a separate playbook,
+# the way users do.
+- name: Run upgrade-wazuh
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run the upgrade playbook with the upgrade-wazuh tag
+      ansible.builtin.command:
+        cmd: >-
+          ansible-playbook
+          --inventory={{ lookup('env', 'MOLECULE_INVENTORY_FILE') | quote }}
+          --tags=upgrade-wazuh
+          {{ (playbook_dir ~ '/upgrade.yml') | quote }}
+      register: wazuh_molecule_upgrade_result
+      changed_when: true
+      failed_when: false
+
+    - name: Show the upgrade playbook output
+      ansible.builtin.debug:
+        var: wazuh_molecule_upgrade_result.stdout_lines
+
+    - name: Fail if the upgrade playbook failed
+      ansible.builtin.fail:
+        msg: "The upgrade playbook failed (rc {{ wazuh_molecule_upgrade_result.rc }}): {{ wazuh_molecule_upgrade_result.stderr }}"
+      when: wazuh_molecule_upgrade_result.rc != 0

@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Run the default scenario's preparation
+  ansible.builtin.import_playbook: ../default/prepare.yml
+
+# The variables are set on this play, because the current role refuses to run when they are defined.
+- name: Install Wazuh 4.x with an earlier release of this role
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    wazuh_indexer_admin_password: "c8ww87xpBnC0ao1p3WL1OCoCGXwgCDYpa11cjT1Y3dP1xY6g7zUyGZSNgafDrTK!"
+    wazuh_indexer_kibanaserver_password: "EZBcxkhqV6gsaKZPg6wJGG66TUqJXpmFCHs1xSNsVoRsoue7ZpEzj9kR2G7Wz8V!"
+    wazuh_indexer_admin_password_salt: "3tYCPUOl9UOjLWVjKptmvf"
+    wazuh_indexer_kibanaserver_password_salt: "xRA72EkyJEHeYwM4jSxVK6"
+    wazuh_manager_api_password: "Cw7pBmlsnBGXreGfVN8GGrwoYvI03D3XuvEMo6MJ53nhez7tqElJPmitz2At5Ot!"
+    wazuh_manager_indexer_password: "{{ wazuh_indexer_admin_password }}"
+    wazuh_agent_conf: ""
+    wazuh_dashboard_enabled: false
+  tasks:
+    - name: Ensure the packages that the earlier release needs are installed
+      ansible.builtin.package:
+        name: python3-lxml
+        state: present
+
+    - name: Include roles for installing Wazuh 4.x
+      ansible.builtin.include_role:
+        name: "{{ role_name }}"
+        public: true
+      loop:
+        - com.devture.ansible.role.playbook_help
+        - com.devture.ansible.role.systemd_docker_base
+        - wazuh-v4
+      loop_control:
+        loop_var: role_name
+
+    - name: Ensure Wazuh 4.x is started
+      ansible.builtin.systemd_service:
+        name: "{{ item }}.service"
+        state: started
+        daemon_reload: true
+      loop:
+        - wazuh-indexer
+        - wazuh-manager
+
+    - name: Wait for the Wazuh 4.x manager API
+      ansible.builtin.uri:
+        url: https://127.0.0.1:55099/security/user/authenticate
+        method: POST
+        url_username: wazuh-wui
+        url_password: "{{ wazuh_manager_api_password }}"
+        force_basic_auth: true
+        validate_certs: false
+      register: wazuh_molecule_v4_token
+      retries: 60
+      delay: 5
+      until: wazuh_molecule_v4_token.status == 200
+
+    # Without this, Wazuh 4.x installed by this role cannot create groups.
+    - name: Repair the shared agent configuration directory
+      ansible.builtin.command:
+        cmd: >-
+          docker exec wazuh-manager bash -c
+          'echo "<agent_config></agent_config>" > /var/ossec/etc/shared/agent-template.conf
+          && chown -R wazuh:wazuh /var/ossec/etc/shared'
+      changed_when: true
+
+    - name: Create groups, agents and an API user
+      ansible.builtin.uri:
+        url: "https://127.0.0.1:55099{{ item.path }}"
+        method: "{{ item.method | default('POST') }}"
+        headers:
+          Authorization: "Bearer {{ wazuh_molecule_v4_token.json.data.token }}"
+        body: "{{ item.body | default(omit) }}"
+        body_format: json
+        validate_certs: false
+      register: wazuh_molecule_v4_result
+      failed_when: wazuh_molecule_v4_result.status != 200 or wazuh_molecule_v4_result.json.error != 0
+      loop:
+        - {path: /groups, body: {group_id: servers}}
+        - {path: /groups, body: {group_id: databases}}
+        - {path: /agents, body: {name: web-01, ip: any}}
+        - {path: /agents, body: {name: db-01, ip: any}}
+        - {path: /agents/001/group/servers, method: PUT}
+        - {path: /agents/002/group/servers, method: PUT}
+        - {path: /agents/002/group/databases, method: PUT}
+        - {path: /security/users, body: {username: auditor, password: "Audit4x.Passw0rd"}}
+
+    - name: Record the Wazuh 4.x agents
+      ansible.builtin.uri:
+        url: https://127.0.0.1:55099/agents?select=id,name,group&q=id!=000
+        headers:
+          Authorization: "Bearer {{ wazuh_molecule_v4_token.json.data.token }}"
+        validate_certs: false
+        dest: /molecule-extra/agents-before.json
+        mode: "0644"
+
+    - name: Record the Wazuh 4.x agent keys
+      ansible.builtin.copy:
+        src: /wazuh/data/manager/etc/client.keys
+        dest: /molecule-extra/client.keys-before
+        remote_src: true
+        mode: "0600"

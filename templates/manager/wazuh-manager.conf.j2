@@ -1,0 +1,26 @@
+{#
+SPDX-FileCopyrightText: 2026 spatterlight
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+{% set item_names = {'hosts': 'host', 'nodes': 'node', 'certificate_authorities': 'ca'} %}
+{% macro render(settings, indent) %}
+{% for key, value in settings.items() %}
+{% if value is mapping %}
+{{ indent }}<{{ key }}>
+{{ render(value, indent ~ '  ') -}}
+{{ indent }}</{{ key }}>
+{% elif value is iterable and value is not string %}
+{{ indent }}<{{ key }}>
+{% for item in value %}
+{{ indent }}  <{{ item_names[key] }}>{{ item | e }}</{{ item_names[key] }}>
+{% endfor %}
+{{ indent }}</{{ key }}>
+{% else %}
+{{ indent }}<{{ key }}>{{ ('yes' if value else 'no') if value is boolean else (value | string | e) }}</{{ key }}>
+{% endif %}
+{% endfor %}
+{% endmacro %}
+<wazuh_config>
+{{ render(wazuh_manager_configuration, '  ') -}}
+</wazuh_config>

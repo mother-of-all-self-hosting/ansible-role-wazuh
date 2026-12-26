@@ -12,6 +12,8 @@
     - install-all
     - install-wazuh
   block:
+    - name: Check for Wazuh 4.x data
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/check_v4_data.yml"
     - name: Validate Wazuh configuration
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/validate_config.yml"
     - name: Install common Wazuh resources
@@ -27,12 +29,9 @@
     - name: Install Wazuh dashboard
       when: wazuh_dashboard_enabled | bool
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/install_dashboard.yml"
-    - name: Configure Wazuh agent enrollment and rules
+    - name: Configure Wazuh agents
       when: wazuh_manager_enabled | bool
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/agent_config.yml"
-    - name: Install Wazuh custom integrations
-      when: wazuh_manager_enabled | bool and wazuh_integrations | length > 0
-      ansible.builtin.include_tasks: "{{ role_path }}/tasks/integrations.yml"
 
 - name: Perform Wazuh uninstallation tasks
   when: not wazuh_enabled | bool
@@ -42,3 +41,12 @@
   block:
     - name: Uninstall Wazuh
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/uninstall.yml"
+
+- name: Perform Wazuh upgrade tasks
+  when: wazuh_enabled | bool
+  tags:
+    - upgrade-wazuh
+    - molecule-notest
+  block:
+    - name: Upgrade Wazuh from 4.x
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/upgrade_wazuh.yml"
