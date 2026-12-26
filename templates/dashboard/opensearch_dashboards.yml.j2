@@ -5,20 +5,34 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 #}
 server.host: "0.0.0.0"
 server.port: {{ wazuh_dashboard_http_port }}
+{% if wazuh_path_prefix != '/' %}
+server.basePath: {{ wazuh_path_prefix | to_json }}
+{% endif %}
+server.ssl.enabled: false
 opensearch.hosts: "https://wazuh.indexer:9200"
-opensearch.ssl.verificationMode: "certificate"
-opensearch.requestHeadersWhitelist:
+opensearch.ssl.verificationMode: "full"
+opensearch.ssl.certificateAuthorities:
+  - "/usr/share/wazuh-dashboard/config/certs/indexer-ca.pem"
+opensearch.username: "kibanaserver"
+opensearch.password: {{ wazuh_dashboard_kibanaserver_password | to_json }}
+opensearch.requestHeadersAllowlist:
   - "securitytenant"
   - "Authorization"
 opensearch_security.multitenancy.enabled: false
 opensearch_security.readonly_mode.roles:
   - "kibana_read_only"
-server.ssl.enabled: false
-server.ssl.key: "/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem"
-server.ssl.certificate: "/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem"
-opensearch.ssl.certificateAuthorities:
-  - "/usr/share/wazuh-dashboard/certs/root-ca.pem"
-uiSettings.overrides.defaultRoute: "/app/wz-home"
+opensearch_security.cookie.password: {{ wazuh_dashboard_cookie_password | to_json }}
 opensearch_security.cookie.ttl: 900000
 opensearch_security.session.ttl: 900000
 opensearch_security.session.keepalive: true
+uiSettings.overrides.defaultRoute: "/app/wz-home"
+wazuh_ai_assistant.encryptionKey: {{ wazuh_dashboard_ai_assistant_encryption_key | to_json }}
+wazuh_check_updates.ctiRegistrationUiEnabled: true
+wazuh_core.hosts:
+  default:
+    url: {{ wazuh_dashboard_api_url | to_json }}
+    port: {{ wazuh_manager_api_port }}
+    username: "wazuh-internal-client"
+    password: {{ wazuh_dashboard_api_password | to_json }}
+    run_as: true
+    ca: "/usr/share/wazuh-dashboard/config/certs/manager-ca.pem"

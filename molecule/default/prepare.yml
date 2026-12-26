@@ -20,8 +20,8 @@
         name:
           # `ansible.builtin.uri` in verify.yml
           - python3-requests
-          # `community.general.xml` in tasks/install_manager.yml
-          - python3-lxml
+          # `community.crypto` in tasks/certs.yml
+          - python3-cryptography
         state: present
 
     - name: Ensure Docker is installed for Wazuh Molecule tests preparation

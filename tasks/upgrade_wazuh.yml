@@ -1,0 +1,209 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Fail if upgrade-wazuh is combined with setup/install tags
+  ansible.builtin.fail:
+    msg: "Refusing to upgrade Wazuh together with other tags. Run the playbook with `--tags=upgrade-wazuh` alone."
+  when: ansible_run_tags | intersect(['all', 'setup-all', 'setup-wazuh', 'install-all', 'install-wazuh']) | length > 0
+
+- name: Fail if upgrading Wazuh in check mode
+  ansible.builtin.fail:
+    msg: Upgrading Wazuh does not support check mode.
+  when: ansible_check_mode
+
+- name: Fail if the Wazuh manager or indexer is disabled
+  ansible.builtin.fail:
+    msg: "`upgrade-wazuh` only supports installations where this role installs both the manager and the indexer."
+  when: not (wazuh_manager_enabled | bool and wazuh_indexer_enabled | bool)
+
+- name: Check the state of the Wazuh installation
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: wazuh_upgrade_stat_results
+  loop:
+    - "{{ wazuh_base_path }}/.upgrade-in-progress"
+    - "{{ wazuh_upgrade_data_backup_path }}"
+    - "{{ wazuh_upgrade_certs_backup_path }}"
+    - "{{ wazuh_data_path }}/manager/etc/ossec.conf"
+
+- name: Read the state of an unfinished Wazuh upgrade
+  when: wazuh_upgrade_stat_results.results[0].stat.exists
+  ansible.builtin.slurp:
+    src: "{{ wazuh_base_path }}/.upgrade-in-progress"
+  register: wazuh_upgrade_marker_result
+
+- name: Determine whether an unfinished Wazuh upgrade can be resumed
+  ansible.builtin.set_fact:
+    wazuh_upgrade_resuming: >-
+      {{
+        wazuh_upgrade_stat_results.results[0].stat.exists
+        and wazuh_upgrade_marker_result.content | default('') | b64decode | trim == 'imported'
+        and wazuh_upgrade_stat_results.results[1].stat.exists
+        and wazuh_upgrade_stat_results.results[2].stat.exists
+        and not wazuh_upgrade_stat_results.results[3].stat.exists
+      }}
+
+- name: Fail if an unfinished Wazuh upgrade cannot be resumed
+  ansible.builtin.fail:
+    msg: |-
+      An earlier upgrade stopped before your agents were moved to the new version. Your Wazuh 4.x data is still there. To recover:
+
+      1. Stop the services: `systemctl stop {{ wazuh_dashboard_identifier }} {{ wazuh_manager_identifier }} {{ wazuh_indexer_identifier }}`
+      2. If `{{ wazuh_upgrade_data_backup_path }}` exists, move `{{ wazuh_data_path }}` away and rename the backup to `{{ wazuh_data_path }}`.
+      3. If `{{ wazuh_upgrade_certs_backup_path }}` exists, move `{{ wazuh_certs_path }}` away and rename the backup to `{{ wazuh_certs_path }}`.
+      4. Delete `{{ wazuh_base_path }}/.upgrade-in-progress`.
+
+      Then run this command again.
+  when: wazuh_upgrade_stat_results.results[0].stat.exists and not wazuh_upgrade_resuming | bool
+
+- name: Validate Wazuh configuration
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/validate_config.yml"
+
+- name: Remember the runtime messages from before the Wazuh upgrade
+  ansible.builtin.set_fact:
+    wazuh_upgrade_original_runtime_messages_list: "{{ devture_playbook_runtime_messages_list | default([]) }}"
+
+- name: Install the new Wazuh version and import the 4.x data
+  when: not wazuh_upgrade_resuming | bool
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/upgrade_wazuh_import.yml"
+  vars:
+    wazuh_upgrade_container_images:
+      - "{{ wazuh_upgrade_v4_manager_container_image }}"
+      - "{{ wazuh_indexer_container_image }}"
+      - "{{ wazuh_manager_container_image }}"
+      - "{{ wazuh_dashboard_container_image }}"
+    wazuh_upgrade_export_command: >-
+      {{ devture_systemd_docker_base_host_command_docker }} run --rm --name={{ wazuh_manager_identifier }}-export
+      --log-driver=none
+      --network=none
+      --mount type=bind,src={{ wazuh_data_path }}/manager/etc,dst=/var/ossec/etc,readonly
+      --mount type=bind,src={{ wazuh_data_path }}/manager/queue,dst=/var/ossec/queue,readonly
+      --mount type=bind,src={{ wazuh_data_path }}/manager/api_configuration,dst=/var/ossec/api/configuration,readonly
+      --mount type=bind,src={{ wazuh_base_path }}/upgrade-export,dst=/upgrade
+      --entrypoint=/var/ossec/framework/python/bin/python3
+      {{ wazuh_upgrade_v4_manager_container_image }}
+      /upgrade/wazuh-migrate-identity.py export /upgrade/bundle --with-rbac
+
+- name: Check if agents were exported from Wazuh 4.x
+  ansible.builtin.stat:
+    path: "{{ wazuh_base_path }}/upgrade-export/bundle"
+  register: wazuh_upgrade_bundle_stat
+
+- name: Ensure the Wazuh manager is stopped
+  ansible.builtin.systemd:
+    name: "{{ wazuh_manager_identifier }}.service"
+    state: stopped
+
+- name: Ensure the Wazuh manager API rate limit is restored
+  ansible.builtin.blockinfile:
+    path: "{{ wazuh_data_path }}/manager/api_configuration/api.yaml"
+    marker: "# {mark} upgrade-wazuh"
+    state: absent
+
+- name: Install the Wazuh manager with its ports published
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/install_manager.yml"
+
+- name: Ensure the Wazuh indexer and manager are started
+  ansible.builtin.systemd:
+    name: "{{ item }}.service"
+    state: started
+    daemon_reload: true
+  with_items:
+    - "{{ wazuh_indexer_identifier }}"
+    - "{{ wazuh_manager_identifier }}"
+
+- name: Finish moving the agents to the new Wazuh version
+  when: wazuh_upgrade_bundle_stat.stat.exists
+  block:
+    # Importing replaced the passwords with those from Wazuh 4.x.
+    - name: Ensure the Wazuh manager API has the configured passwords
+      ansible.builtin.command:
+        cmd: >-
+          {{ devture_systemd_docker_base_host_command_docker }} exec -i {{ wazuh_manager_identifier }}
+          /var/wazuh-manager/bin/rbac_control change-password -u {{ item.username }} -p -
+        stdin: "{{ item.password }}"
+      with_items:
+        - {username: wazuh, password: "{{ wazuh_manager_api_admin_password }}"}
+        - {username: wazuh-internal-client, password: "{{ wazuh_manager_api_internal_client_password }}"}
+      loop_control:
+        label: "{{ item.username }}"
+      register: wazuh_upgrade_password_result
+      retries: 60
+      delay: 5
+      until: wazuh_upgrade_password_result.rc == 0
+      changed_when: true
+      no_log: true
+
+    - name: Copy the Wazuh 4.x export to the manager container
+      ansible.builtin.command:
+        cmd: "{{ devture_systemd_docker_base_host_command_docker }} cp {{ wazuh_base_path }}/upgrade-export {{ wazuh_manager_identifier }}:/tmp/upgrade"
+      changed_when: true
+
+    - name: Compare the new Wazuh version with the 4.x export
+      ansible.builtin.command:
+        cmd: >-
+          {{ devture_systemd_docker_base_host_command_docker }} exec -i {{ wazuh_manager_identifier }}
+          /var/wazuh-manager/framework/python/bin/python3 /tmp/upgrade/wazuh-migrate-identity.py
+          check /tmp/upgrade/bundle --api-password-file=-
+        stdin: "{{ wazuh_manager_api_admin_password }}"
+      register: wazuh_upgrade_check_result
+      retries: 30
+      delay: 10
+      until: wazuh_upgrade_check_result.rc in [0, 1]
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    # Agents that enrolled after the ports were published are not in the export, which is fine.
+    - name: Fail if not everything was moved to the new Wazuh version
+      ansible.builtin.fail:
+        msg: "{{ ['The new Wazuh version does not match the 4.x data:'] + wazuh_upgrade_check_result.stdout_lines + wazuh_upgrade_check_result.stderr_lines }}"
+      when: >-
+        wazuh_upgrade_check_result.rc not in [0, 1]
+        or wazuh_upgrade_check_result.stdout_lines | select('match', '^  - ') | reject('search', 'was not in the bundle') | list | length > 0
+
+    - name: Ensure the Wazuh 4.x export is removed from the manager container
+      ansible.builtin.command:
+        cmd: "{{ devture_systemd_docker_base_host_command_docker }} exec {{ wazuh_manager_identifier }} rm -rf /tmp/upgrade"
+      changed_when: true
+
+- name: Ensure the Wazuh 4.x export is removed
+  ansible.builtin.file:
+    path: "{{ wazuh_base_path }}/upgrade-export"
+    state: absent
+
+- name: Configure Wazuh agents
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/agent_config.yml"
+
+- name: Install and start the Wazuh dashboard
+  when: wazuh_dashboard_enabled | bool
+  block:
+    - name: Install the Wazuh dashboard
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/install_dashboard.yml"
+
+    - name: Ensure the Wazuh dashboard is started
+      ansible.builtin.systemd:
+        name: "{{ wazuh_dashboard_identifier }}.service"
+        state: restarted
+        daemon_reload: true
+
+- name: Mark the Wazuh upgrade as finished
+  ansible.builtin.file:
+    path: "{{ wazuh_base_path }}/.upgrade-in-progress"
+    state: absent
+
+- name: Notify about the finished Wazuh upgrade
+  ansible.builtin.set_fact:
+    devture_playbook_runtime_messages_list: |
+      {{
+        wazuh_upgrade_original_runtime_messages_list
+        +
+        [
+          "Note: Wazuh was upgraded to " ~ wazuh_version ~ (". Your agents, groups and API users were moved." if wazuh_upgrade_export_result.rc | default(0) == 0 else ". There were no 4.x agents to move, so groups and API users were not moved either."),
+          "Note: Your Wazuh 4.x data is preserved in `" ~ wazuh_upgrade_data_backup_path ~ "` and `" ~ wazuh_upgrade_certs_backup_path ~ "`. It holds agent keys that still work, so delete it once you've confirmed that all is well."
+        ]
+        +
+        (wazuh_upgrade_notes | default([]) | map('regex_replace', '^', 'Note: Not moved to the new Wazuh version: ') | list)
+      }}

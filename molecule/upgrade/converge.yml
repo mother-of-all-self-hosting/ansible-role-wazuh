@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Try to install the current Wazuh version over 4.x
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Record the Wazuh 4.x files
+      ansible.builtin.command:
+        cmd: find /wazuh /wazuh/certs /etc/systemd/system -maxdepth 1 -printf '%p %T@\n'
+      register: wazuh_molecule_files_before
+      changed_when: false
+
+    - name: Include the role and expect it to refuse
+      block:
+        - name: Include roles for Wazuh Molecule tests
+          ansible.builtin.include_role:
+            name: "{{ role_name }}"
+            public: true
+          loop:
+            - com.devture.ansible.role.playbook_help
+            - com.devture.ansible.role.systemd_docker_base
+            - "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+          loop_control:
+            loop_var: role_name
+
+        - name: Remember that the role did not refuse
+          ansible.builtin.set_fact:
+            wazuh_molecule_refused: false
+      rescue:
+        - name: Remember why the role refused
+          ansible.builtin.set_fact:
+            wazuh_molecule_refused: "{{ 'Found data of Wazuh 4.x' in ansible_failed_result.msg }}"
+
+    - name: Record the Wazuh 4.x files again
+      ansible.builtin.command:
+        cmd: find /wazuh /wazuh/certs /etc/systemd/system -maxdepth 1 -printf '%p %T@\n'
+      register: wazuh_molecule_files_after
+      changed_when: false
+
+    - name: Assert that the role refused and changed nothing
+      ansible.builtin.assert:
+        that:
+          - wazuh_molecule_refused
+          - wazuh_molecule_files_after.stdout == wazuh_molecule_files_before.stdout
+        fail_msg: The role did not refuse to install over Wazuh 4.x, or changed something
+
+- name: Upgrade Wazuh from 4.x
+  ansible.builtin.import_playbook: run-upgrade.yml
+
+- name: Pretend that the upgrade was interrupted after the import
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Restore the marker of the unfinished upgrade
+      ansible.builtin.copy:
+        content: imported
+        dest: /wazuh/.upgrade-in-progress
+        mode: "0600"
+
+- name: Resume the upgrade
+  ansible.builtin.import_playbook: run-upgrade.yml
+
+- name: Run the current role normally after the upgrade
+  ansible.builtin.import_playbook: ../default/converge.yml
