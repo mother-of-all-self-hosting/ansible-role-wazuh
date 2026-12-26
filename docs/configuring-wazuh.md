@@ -193,6 +193,80 @@ wazuh_agent_conf: |
 
 See the [docs](https://documentation.wazuh.com/current/user-manual/reference/centralized-configuration.html) for more information and what can be configured here.
 
+## Sending notifications
+
+Wazuh can send its findings to other services. This needs a channel (where to send them) and a monitor (which ones to send).
+
+For example, to send findings with the level `high` or `critical` to a Matrix room with [alertbot](https://github.com/moan0s/alertbot), a [maubot](https://github.com/maubot/maubot) plugin:
+
+```yaml
+wazuh_indexer_notification_channels:
+  - config_id: element
+    config:
+      name: Element
+      config_type: webhook
+      is_enabled: true
+      webhook:
+        url: https://matrix.example.com/_matrix/maubot/plugin/alertbot/webhook/YOUR-ROOM-ID
+        method: POST
+        header_params:
+          Content-Type: application/json
+
+wazuh_indexer_alerting_monitors:
+  - name: Element
+    type: monitor
+    monitor_type: doc_level_monitor
+    enabled: true
+    schedule:
+      period:
+        interval: 1
+        unit: MINUTES
+    inputs:
+      - doc_level_input:
+          indices:
+            - wazuh-findings-v5-access-management
+            - wazuh-findings-v5-applications
+            - wazuh-findings-v5-cloud-services
+            - wazuh-findings-v5-network-activity
+            - wazuh-findings-v5-other
+            - wazuh-findings-v5-security
+            - wazuh-findings-v5-system-activity
+          queries:
+            - id: level
+              name: level
+              query: 'wazuh.rule.level:("high" OR "critical")'
+    triggers:
+      - document_level_trigger:
+          name: Element
+          severity: "1"
+          condition:
+            script:
+              source: query[name=level]
+              lang: painless
+          actions:
+            - name: Element
+              destination_id: element
+              message_template:
+                source: !unsafe '{"text": "**{{ctx.alerts.0.sample_documents.0._source.wazuh.rule.level}}**: {{ctx.alerts.0.sample_documents.0._source.wazuh.rule.title}} ({{ctx.alerts.0.sample_documents.0._source.wazuh.agent.name}})", "attachments": []}'
+```
+
+Then run this command while Wazuh is running, and again whenever you change these variables:
+
+```sh
+ansible-playbook -i inventory/hosts setup.yml --tags=configure-wazuh-notifications
+```
+
+- The variables use the format of the APIs for [channels](https://github.com/wazuh/wazuh-indexer-plugins/blob/v5.0.0/docs/ref/modules/notifications/api.md) and [monitors](https://docs.opensearch.org/latest/observing-your-data/alerting/api/). Text with `{{ }}` for Wazuh needs `!unsafe` in front of it.
+- Channels are updated by their `config_id`, and monitors by their `name`. If you remove one from the variables, also delete it in the dashboard.
+- Findings from before the first run of a new monitor are not sent.
+
+Wazuh refuses to send notifications to private IP addresses. To allow this, replace its list of refused addresses with a shorter one, and run the installation command again:
+
+```yaml
+wazuh_indexer_environment_variables_additional_variables: |
+  opensearch.notifications.core.http.host_deny_list=127.0.0.0/8,169.254.0.0/16,::1/128,fe80::/10
+```
+
 ## Upgrading from Wazuh 4.x
 
 Wazuh 5.x cannot use the data of 4.x, and this role does not support 4.x agents. It refuses to install over existing 4.x data, so you need to start with a new installation:
@@ -202,7 +276,7 @@ Wazuh 5.x cannot use the data of 4.x, and this role does not support 4.x agents.
 3. Run the installation command.
 4. Uninstall the 4.x agents, then install 5.x agents and [enroll them](#agent-enrollment).
 
-Groups, API users, dashboards and other customizations have to be recreated. Rules, decoders and integration scripts of 4.x do not work anymore. **Wazuh 5.x silently drops events that it cannot decode**, unless you [turn on indexing for unclassified events](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/ref/modules/engine/README.md#unclassified-events).
+Groups, API users, dashboards and other customizations have to be recreated. Rules and decoders of 4.x do not work anymore, and integration scripts are replaced by [notifications](#sending-notifications). **Wazuh 5.x silently drops events that it cannot decode**, unless you [turn on indexing for unclassified events](https://github.com/wazuh/wazuh/blob/v5.0.0/docs/ref/modules/engine/README.md#unclassified-events).
 
 ## Deploying agents via wazuh-ansible
 

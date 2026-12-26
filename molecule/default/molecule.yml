@@ -60,6 +60,7 @@ provisioner:
 
         wazuh_indexer_environment_variables_additional_variables: |
           cluster.max_shards_per_node=1234
+          opensearch.notifications.core.http.host_deny_list=127.0.0.0/8,169.254.0.0/16,::1/128,fe80::/10
 
         # Not the role's default of 5601. verify.yml reaches the dashboard
         # through the host bind port below, which is mapped to this container
