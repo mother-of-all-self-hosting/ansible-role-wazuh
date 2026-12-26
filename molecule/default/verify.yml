@@ -461,10 +461,15 @@
 
         # `vm.max_map_count` is not namespaced, so this reads the kernel of the
         # machine running the suite. See molecule/README.md.
-        - name: Assert the role left vm.max_map_count high enough for OpenSearch
+        - name: Assert the role left vm.max_map_count high enough for OpenSearch and did not lower it
           ansible.builtin.assert:
-            that: wazuh_molecule_max_map_count_after.stdout | trim | int >= 262144
-            fail_msg: "vm.max_map_count is {{ wazuh_molecule_max_map_count_after.stdout | trim }}, which OpenSearch refuses to start under"
+            that:
+              - wazuh_molecule_max_map_count_after.stdout | trim | int >= 262144
+              - wazuh_molecule_max_map_count_after.stdout | trim | int >= wazuh_molecule_max_map_count_before.content | b64decode | trim | int
+            fail_msg: >-
+              vm.max_map_count is {{ wazuh_molecule_max_map_count_after.stdout | trim }}
+              (it was {{ wazuh_molecule_max_map_count_before.content | b64decode | trim }} before the role ran).
+              The role should leave it at 262144 or more, and never lower it.
             success_msg: >-
               vm.max_map_count is {{ wazuh_molecule_max_map_count_after.stdout | trim }}
               (it was {{ wazuh_molecule_max_map_count_before.content | b64decode | trim }} before the role ran)

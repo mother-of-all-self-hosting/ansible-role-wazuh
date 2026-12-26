@@ -93,30 +93,8 @@ MOLECULE_DISTRO=ubuntu2404 molecule test --scenario-name default
 MOLECULE_DISTRO=debian13 molecule test --scenario-name default
 ```
 
-## Note about the case where idempotence step fails
+## Note about `vm.max_map_count`
 
-If the scenario is executed locally on a workstation running several privileged systemd containers in parallel, the idempotence step may fail due to a `vm.max_map_count` value on the computer.
+OpenSearch refuses to start if `vm.max_map_count` is below 262144, so the role raises a lower value and leaves a higher one alone.
 
-To avoid it, run `molecule converge` followed by `molecule verify` instead of `molecule test`, or run this scenario on its own.
-
-If you run this suite locally, note the `vm.max_map_count` value first and restore it afterwards:
-
-```bash
-sudo sysctl -n vm.max_map_count                  # before
-molecule test --scenario-name default
-sudo sysctl -w vm.max_map_count=<the old value>  # after
-```
-
-Please check the section below if you are interested in the details about why the idempotence step fails.
-
-### Details
-
-`tasks/install_indexer.yml` raises `vm.max_map_count` to 262144, because OpenSearch refuses to start below the value. Please note that `vm.max_map_count` is **not a namespaced kernel parameter**, and also that the scenario's container is privileged, so that write reaches the kernel of the machine running the suite and nothing puts it back.
-
-On a GitHub Actions runner that is both necessary (the default is too low for the indexer) and harmless (the runner is thrown away). On the other hand, on a workstation it is a permanent change to a machine-wide setting, and it can *lower* the value if your distribution already sets a higher one.
-
-`prepare.yml` records the value it found and `verify.yml` asserts the value the role left is at least 262144, reporting both. That is the honest boundary: the suite proves the parameter ended up high enough for OpenSearch, and it tells you what it was before, but it cannot prove the role was the one that raised it on a machine that was already above the threshold.
-
-The same shared-kernel property has a second consequence. `geerlingguy/docker-ubuntu2604-ansible` ships systemd 259, which ships `/usr/lib/sysctl.d/55-map-count.conf` setting `vm.max_map_count=1048576`. `systemd-sysctl.service` applies that at container boot, and because the parameter is not namespaced, it lands on the shared kernel.
-
-On a GitHub Actions runner that happens once during `create` and the role overwrites it during `converge`, so `molecule test`'s idempotence step passes. On the other hand, on a workstation running several privileged systemd containers in parallel, every one of them that boots resets the parameter to 1048576, so `ansible.posix.sysctl` finds a value it did not set, and the idempotence step fails.
+The parameter is **not namespaced** and the scenario's container is privileged, so running this suite locally on a machine with a lower value raises it on that machine, too. `verify.yml` asserts that the value is high enough and that the role did not lower it.
