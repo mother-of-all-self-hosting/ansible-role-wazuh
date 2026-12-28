@@ -41,7 +41,7 @@
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/uninstall.yml"
 
 - name: Perform Wazuh notification configuration tasks
-  when: wazuh_enabled | bool and wazuh_indexer_enabled | bool
+  when: wazuh_enabled | bool
   tags:
     - configure-wazuh-notifications
     - molecule-notest

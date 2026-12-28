@@ -26,6 +26,16 @@
             method: POST
             header_params:
               Content-Type: application/json
+      - config_id: molecule-smtp
+        config:
+          name: Molecule SMTP account
+          config_type: smtp_account
+          is_enabled: true
+          smtp_account:
+            host: smtp.example.com
+            port: 587
+            method: start_tls
+            from_address: wazuh@example.com
 
     wazuh_indexer_alerting_monitors:
       - name: Molecule monitor

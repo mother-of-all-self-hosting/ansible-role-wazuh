@@ -263,7 +263,7 @@ wazuh_indexer_alerting_monitors:
           queries:
             - id: level
               name: level
-              query: 'wazuh.rule.level:("high" OR "critical")'
+              query: 'wazuh.rule.level:("high" OR "critical") AND NOT _exists_:wazuh.case.created_at'
     triggers:
       - document_level_trigger:
           name: Element
@@ -276,7 +276,7 @@ wazuh_indexer_alerting_monitors:
             - name: Element
               destination_id: element
               message_template:
-                source: !unsafe '{"text": "**{{ctx.alerts.0.sample_documents.0._source.wazuh.rule.level}}**: {{ctx.alerts.0.sample_documents.0._source.wazuh.rule.title}} ({{ctx.alerts.0.sample_documents.0._source.wazuh.agent.name}})", "attachments": []}'
+                source: !unsafe '{"text": "{{#ctx.alerts}}**{{sample_documents.0._source.wazuh.rule.level}}**: {{sample_documents.0._source.wazuh.rule.title}} ({{sample_documents.0._source.wazuh.agent.name}})\n\n{{/ctx.alerts}}", "attachments": []}'
 ```
 
 Then run this command while Wazuh is running, and again whenever you change these variables:
@@ -289,11 +289,11 @@ ansible-playbook -i inventory/hosts setup.yml --tags=configure-wazuh-notificatio
 - Channels are updated by their `config_id`, and monitors by their `name`. If you remove one from the variables, also delete it in the dashboard.
 - Findings from before the first run of a new monitor are not sent.
 
-Wazuh refuses to send notifications to private IP addresses. To allow this, replace its list of refused addresses with a shorter one, and run the installation command again:
+Wazuh refuses to send notifications to private IP addresses. To allow this, replace its list of refused addresses with one that leaves out the range you need, and run the installation command again. For example, to allow `192.168.0.0/16`:
 
 ```yaml
 wazuh_indexer_environment_variables_additional_variables: |
-  opensearch.notifications.core.http.host_deny_list=127.0.0.0/8,169.254.0.0/16,::1/128,fe80::/10
+  opensearch.notifications.core.http.host_deny_list=127.0.0.0/8,169.254.0.0/16,10.0.0.0/8,172.16.0.0/12,0.0.0.0/8,100.64.0.0/10,192.0.0.0/24,192.0.2.0/24,198.18.0.0/15,192.88.99.0/24,198.51.100.0/24,203.0.113.0/24,224.0.0.0/4,240.0.0.0/4,255.255.255.255/32,::1/128,fe80::/10,fc00::/7,::/128,2001:db8::/32,ff00::/8
 ```
 
 ## Upgrading from Wazuh 4.x
