@@ -57,7 +57,7 @@ To enable Wazuh with this role, add the following configuration to your `vars.ym
 
 wazuh_enabled: true
 
-# Generate the passwords using `for i in 1 2 3 4 5; do echo "$(pwgen -s 40 1)-Aa1"; done`, or some other way.
+# Generate the passwords using `pwgen -s 63 5` and add a symbol to each, or some other way.
 # They need 12 to 64 characters, with at least one uppercase letter, lowercase letter, digit and symbol (one of `.,_+:@%^=~-`).
 
 # For logging in to the dashboard as `admin`
