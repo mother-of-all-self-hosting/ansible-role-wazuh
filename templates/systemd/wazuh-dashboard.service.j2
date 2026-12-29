@@ -26,12 +26,13 @@ ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} create \
       --rm \
       --name={{ wazuh_dashboard_identifier }} \
       --log-driver=none \
-      {% if wazuh_dashboard_container_uid and wazuh_dashboard_container_gid %}
-      --user={{ wazuh_dashboard_container_uid }}:{{ wazuh_dashboard_container_gid }} \
-      {% endif %}
       {% if wazuh_dashboard_container_cap_drop_all %}
       --cap-drop=ALL \
+      --cap-add=CHOWN \
+      --cap-add=SETGID \
+      --cap-add=SETUID \
       {% endif %}
+      --security-opt=no-new-privileges \
       {% if wazuh_dashboard_container_read_only %}
       --read-only \
       {% endif %}
@@ -44,12 +45,11 @@ ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} create \
       --env-file={{ wazuh_base_path }}/dashboard.env \
       --label-file={{ wazuh_base_path }}/dashboard.labels \
       --mount type=bind,src={{ wazuh_data_path }}/dashboard/config/opensearch_dashboards.yml,dst=/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml,readonly \
-      --mount type=bind,src={{ wazuh_data_path }}/dashboard/data,dst=/usr/share/wazuh-dashboard/data/wazuh \
-      --mount type=bind,src={{ wazuh_data_path }}/dashboard/data/config/wazuh.yml,dst=/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml,readonly \
       --mount type=bind,src={{ wazuh_data_path }}/dashboard/custom,dst=/usr/share/wazuh-dashboard/plugins/wazuh/public/assets/custom \
-      --mount type=bind,src={{ wazuh_certs_path }}/dashboard/wazuh.dashboard.pem,dst=/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem,readonly \
-      --mount type=bind,src={{ wazuh_certs_path }}/dashboard/wazuh.dashboard-key.pem,dst=/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem,readonly \
-      --mount type=bind,src={{ wazuh_certs_path }}/dashboard/root-ca.pem,dst=/usr/share/wazuh-dashboard/certs/root-ca.pem,readonly \
+      --mount type=bind,src={{ wazuh_certs_path }}/root-ca.pem,dst=/usr/share/wazuh-dashboard/config/certs/indexer-ca.pem,readonly \
+      --mount type=bind,src={{ wazuh_certs_path }}/root-ca.pem,dst=/usr/share/wazuh-dashboard/config/certs/manager-ca.pem,readonly \
+      --mount type=bind,src={{ wazuh_certs_path }}/dashboard.pem,dst=/usr/share/wazuh-dashboard/config/certs/dashboard.pem,readonly \
+      --mount type=bind,src={{ wazuh_certs_path }}/dashboard-key.pem,dst=/usr/share/wazuh-dashboard/config/certs/dashboard-key.pem,readonly \
       {% if wazuh_dashboard_container_memory_limit != '' %}
       --memory={{ wazuh_dashboard_container_memory_limit }} \
       {% endif %}

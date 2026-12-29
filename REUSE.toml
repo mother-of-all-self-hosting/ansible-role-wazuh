@@ -21,22 +21,3 @@ path = [
 ]
 SPDX-FileCopyrightText = "NONE"
 SPDX-License-Identifier = "CC0-1.0"
-
-# Upstream Wazuh files (GPL-2.0-or-later)
-[[annotations]]
-path = [
-    "files/wazuh-certs-tool.sh",
-    "files/wazuh-certs-entrypoint.sh",
-    "files/conf/manager/wazuh_manager.conf"
-]
-SPDX-FileCopyrightText = "Wazuh Inc."
-SPDX-License-Identifier = "GPL-2.0-or-later"
-
-# Upstream Wazuh integration examples (GPL-2.0-or-later)
-[[annotations]]
-path = [
-    "files/integrations/element/custom-element",
-    "files/integrations/element/custom-element.py"
-]
-SPDX-FileCopyrightText = "Wazuh Inc."
-SPDX-License-Identifier = "GPL-2.0-or-later"

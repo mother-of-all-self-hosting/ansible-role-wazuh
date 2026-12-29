@@ -7,17 +7,14 @@
 ---
 - name: Ensure Wazuh dashboard data directories exist
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ wazuh_data_path }}/dashboard/{{ item }}"
     state: directory
     mode: "0750"
-    owner: "{{ wazuh_uid }}"
+    owner: root
     group: "{{ wazuh_gid }}"
   with_items:
-    - "{{ wazuh_data_path }}/dashboard"
-    - "{{ wazuh_data_path }}/dashboard/config"
-    - "{{ wazuh_data_path }}/dashboard/data"
-    - "{{ wazuh_data_path }}/dashboard/data/config"
-    - "{{ wazuh_data_path }}/dashboard/custom"
+    - config
+    - custom
 
 - name: Ensure Wazuh dashboard environment file is installed
   ansible.builtin.template:
@@ -33,18 +30,9 @@
     content: "{{ wazuh_dashboard_opensearch_dashboards_yml | to_nice_yaml(indent=2) }}"
     dest: "{{ wazuh_data_path }}/dashboard/config/opensearch_dashboards.yml"
     mode: "0640"
-    owner: "{{ wazuh_uid }}"
+    owner: root
     group: "{{ wazuh_gid }}"
   register: wazuh_dashboard_opensearch_yml_result
-
-- name: Ensure Wazuh dashboard wazuh.yml is installed
-  ansible.builtin.copy:
-    content: "{{ wazuh_dashboard_wazuh_yml | to_nice_yaml(indent=2) }}"
-    dest: "{{ wazuh_data_path }}/dashboard/data/config/wazuh.yml"
-    mode: "0640"
-    owner: "{{ wazuh_uid }}"
-    group: "{{ wazuh_gid }}"
-  register: wazuh_dashboard_wazuh_yml_result
 
 - name: Ensure Wazuh dashboard labels file is installed
   ansible.builtin.template:
@@ -95,9 +83,10 @@
     wazuh_container_staleness_image: "{{ wazuh_dashboard_container_image }}"
     wazuh_container_staleness_files:
       - "{{ wazuh_data_path }}/dashboard/config/opensearch_dashboards.yml"
-      - "{{ wazuh_data_path }}/dashboard/data/config/wazuh.yml"
       - "{{ wazuh_base_path }}/dashboard.env"
       - "{{ wazuh_base_path }}/dashboard.labels"
+      - "{{ wazuh_certs_path }}/root-ca.pem"
+      - "{{ wazuh_certs_path }}/dashboard.pem"
       - "{{ devture_systemd_docker_base_systemd_path }}/{{ wazuh_dashboard_identifier }}.service"
 
 - name: Remember whether Wazuh dashboard container is stale
@@ -110,7 +99,7 @@
       {{
         wazuh_dashboard_env_result.changed | default(false)
         or wazuh_dashboard_opensearch_yml_result.changed | default(false)
-        or wazuh_dashboard_wazuh_yml_result.changed | default(false)
+        or wazuh_certs_certificates_result.changed | default(false)
         or wazuh_dashboard_labels_result.changed | default(false)
         or wazuh_dashboard_container_image_pull_result_ansible_module.changed | default(false)
         or wazuh_dashboard_container_image_pull_result_command.changed | default(false)
