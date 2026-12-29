@@ -131,10 +131,15 @@ wazuh_manager_agent_certificate_names:
 
 Wazuh only reads the passwords when it starts for the first time. To change one later, use [upstream's `password-tool.sh`](https://github.com/wazuh/wazuh-docker/blob/main/docs/ref/credentials.md#changing-a-password-later) in the `wazuh-indexer` or `wazuh-manager` container, set the variable to the same password, and run the installation command again.
 
-The manager keeps its own copy of `wazuh_manager_indexer_password`. After changing it, also run this command on the server and restart the manager (the container may be named differently, e.g. `mash-wazuh-manager`):
+The manager keeps its own copy of `wazuh_manager_indexer_password`. After changing it, also run these commands on the server (adjust the service name and the path to how you/your playbook specifies them, e.g. `mash-wazuh-manager` and `/mash/wazuh/data`):
 
 ```sh
-printf '%s' 'new-password' | docker exec -i wazuh-manager /var/wazuh-manager/bin/wazuh-manager-keystore -f indexer -k password
+systemctl stop wazuh-manager
+printf '%s' 'new-password' | docker run --rm -i \
+  --mount type=bind,src=/wazuh/data/manager/queue,dst=/var/wazuh-manager/queue \
+  --entrypoint=/var/wazuh-manager/bin/wazuh-manager-keystore \
+  docker.io/wazuh/wazuh-manager:<your-wazuh-version> -f indexer -k password
+systemctl start wazuh-manager
 ```
 
 ### Backing up the certificate authority
@@ -163,8 +168,32 @@ To use an external Wazuh indexer instead of the bundled one:
 wazuh_indexer_enabled: false
 wazuh_manager_indexer_url: "https://my-external-indexer:9200"
 
-# The password of the indexer's `wazuh-manager` user
+# The passwords of the indexer's `wazuh-manager` and `kibanaserver` users
 wazuh_manager_indexer_password: "external-password"
+wazuh_dashboard_kibanaserver_password: "external-password"
+
+# The certificate authority of the indexer. The manager only accepts a file with the owner `root:101` and the mode `0640`.
+wazuh_manager_container_additional_volumes_custom:
+  - type: bind
+    src: /path/to/indexer-ca.pem
+    dst: /etc/wazuh-manager/certs/external-indexer-ca.pem
+    options: readonly
+wazuh_dashboard_container_additional_volumes_custom:
+  - type: bind
+    src: /path/to/indexer-ca.pem
+    dst: /usr/share/wazuh-dashboard/config/certs/external-indexer-ca.pem
+    options: readonly
+
+wazuh_manager_configuration_extension_yaml: |
+  indexer:
+    ssl:
+      certificate_authorities:
+        - /etc/wazuh-manager/certs/external-indexer-ca.pem
+
+wazuh_dashboard_opensearch_dashboards_yml_extension_yaml: |
+  opensearch.hosts: "https://my-external-indexer:9200"
+  opensearch.ssl.certificateAuthorities:
+    - /usr/share/wazuh-dashboard/config/certs/external-indexer-ca.pem
 ```
 
 ## Agent enrollment
@@ -206,7 +235,7 @@ Groups, API users, dashboards and other customizations have to be recreated. Rul
 
 ## Deploying agents via wazuh-ansible
 
-The [wazuh/wazuh-ansible](https://github.com/wazuh/wazuh-ansible) repository provides an official Ansible role for installing the Wazuh agent on managed hosts. It is best used as a git submodule checked out to the same version tag as your Wazuh server.
+The [wazuh/wazuh-ansible](https://github.com/wazuh/wazuh-ansible) repository provides an official Ansible playbook for installing the Wazuh agent on managed hosts. It is best used as a git submodule checked out to the same version tag as your Wazuh server.
 
 Add the submodule to your playbook repository:
 
@@ -215,11 +244,11 @@ git submodule add https://github.com/wazuh/wazuh-ansible.git submodules/wazuh-an
 git -C submodules/wazuh-ansible checkout v<your-wazuh-version>
 ```
 
-Then extend your `ansible.cfg` roles path so Ansible can locate the agent role:
+Then add the hosts to an `agents` group in your inventory:
 
 ```ini
-[defaults]
-roles_path = ./roles:./submodules/wazuh-ansible/roles
+[agents]
+agent.example.com
 ```
 
 Create an [enrollment token](#agent-enrollment) and add it to the relevant host or group vars. It includes the address of the manager:
@@ -228,7 +257,11 @@ Create an [enrollment token](#agent-enrollment) and add it to the relevant host 
 wazuh_enrollment_token: "your-enrollment-token"
 ```
 
-Finally, deploy the `wazuh-agent` role to your target host -- once it finishes you should see the agent show as enrolled in the dashboard!
+Finally, run the playbook -- once it finishes you should see the agent show as enrolled in the dashboard!
+
+```sh
+ansible-playbook -i inventory/hosts submodules/wazuh-ansible/wazuh-agent.yml
+```
 
 ## Troubleshooting
 
