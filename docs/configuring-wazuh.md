@@ -210,7 +210,7 @@ wazuh_manager_enrollment_token_address: siem.example.com:1234
 
 After running the installation command, the token is in `/wazuh/enrollment-token` on the server (or how you/your playbook specifies the path, e.g. `/mash/wazuh/enrollment-token`). Pass it to the agent's installer as `WAZUH_ENROLLMENT_TOKEN`. See the [docs](https://documentation.wazuh.com/current/installation-guide/wazuh-agent/index.html) for more information.
 
-This token does not expire, and any number of agents can use it. To replace it, change the secret and run the installation command again. Agents that are already enrolled stay enrolled.
+This token does not expire, and any number of agents can use it. To replace or revoke it, change or empty the secret and run the installation command again. Agents that are already enrolled stay enrolled.
 
 To create a token with limits instead, run this command on the server (the container may be named differently, e.g. `mash-wazuh-manager`):
 

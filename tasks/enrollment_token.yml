@@ -3,6 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 ---
+- name: Read the fingerprint of the Wazuh root CA
+  community.crypto.x509_certificate_info:
+    path: "{{ wazuh_certs_path }}/root-ca.pem"
+  register: wazuh_enrollment_token_root_ca
+
 - name: Check if the Wazuh enrollment token store exists
   ansible.builtin.stat:
     path: "{{ wazuh_data_path }}/manager/etc/enrollment_tokens.json"
@@ -13,11 +18,7 @@
   ansible.builtin.slurp:
     src: "{{ wazuh_data_path }}/manager/etc/enrollment_tokens.json"
   register: wazuh_enrollment_token_store_content
-
-- name: Read the fingerprint of the Wazuh root CA
-  community.crypto.x509_certificate_info:
-    path: "{{ wazuh_certs_path }}/root-ca.pem"
-  register: wazuh_enrollment_token_root_ca
+  no_log: true
 
 - name: Configure the Wazuh enrollment token
   vars:
@@ -52,6 +53,7 @@
         mode: "0660"
         owner: "{{ wazuh_uid }}"
         group: "{{ wazuh_gid }}"
+      no_log: true
 
     - name: Ensure the Wazuh enrollment token is saved
       when: secret | length > 0
@@ -61,6 +63,7 @@
         mode: "0600"
         owner: root
         group: root
+      no_log: true
 
     - name: Ensure the Wazuh enrollment token file does not exist
       when: secret | length == 0
