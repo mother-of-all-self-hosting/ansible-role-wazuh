@@ -31,7 +31,13 @@
         cmd: "{{ curl }} {{ url }}/_notifications/configs"
       register: wazuh_notification_channels_list_result
       changed_when: false
+      failed_when: false
       no_log: true
+
+    - name: Fail if the Wazuh notification channels could not be listed
+      ansible.builtin.fail:
+        msg: "Could not list the notification channels: {{ wazuh_notification_channels_list_result.stdout or wazuh_notification_channels_list_result.stderr }}"
+      when: wazuh_notification_channels_list_result.rc != 0
 
     - name: Ensure the Wazuh notification channels are configured
       vars:

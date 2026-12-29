@@ -366,6 +366,36 @@
               on {{ wazuh_molecule_dashboard_url }}/app/login, or its links lack the path prefix
             success_msg: "The dashboard answers 200 on /app/login, with the path prefix in its links"
 
+        - name: Log in to the Wazuh dashboard
+          ansible.builtin.uri:
+            url: "{{ wazuh_molecule_dashboard_url }}/auth/login"
+            method: POST
+            headers:
+              osd-xsrf: "true"
+            body_format: json
+            body:
+              username: admin
+              password: "{{ wazuh_indexer_admin_password }}"
+          register: wazuh_molecule_dashboard_login
+
+        - name: Assert the login cookie of the Wazuh dashboard is only sent over HTTPS
+          ansible.builtin.assert:
+            that: "'; Secure' in wazuh_molecule_dashboard_login.set_cookie"
+            fail_msg: "The login cookie of the dashboard is not marked as Secure"
+            success_msg: "The login cookie of the dashboard is marked as Secure"
+
+        - name: Verify the Wazuh dashboard can log in to the manager API
+          ansible.builtin.uri:
+            url: "{{ wazuh_molecule_dashboard_url }}/api/check-api"
+            method: POST
+            headers:
+              osd-xsrf: "true"
+              Cookie: "{{ wazuh_molecule_dashboard_login.cookies_string }}"
+            body_format: json
+            body:
+              id: default
+            status_code: 200
+
         ############################################################
         # What the systemd units asked Docker for
         ############################################################

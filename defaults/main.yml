@@ -198,6 +198,7 @@ wazuh_indexer_container_image_registry_prefix: "{{ wazuh_indexer_container_image
 wazuh_indexer_container_image_registry_prefix_upstream: "{{ wazuh_indexer_container_image_registry_prefix_upstream_default }}"
 wazuh_indexer_container_image_registry_prefix_upstream_default: docker.io/
 
+# `-Xms` and `-Xmx` need the same value, otherwise the indexer does not start.
 wazuh_indexer_opensearch_java_opts: "-Xms2g -Xmx2g"
 
 # The password of the indexer's `admin` user, which is also used for logging in to the dashboard
@@ -487,7 +488,7 @@ wazuh_dashboard_restart_necessary: false
 # Agents refuse to connect if the one they use is missing here.
 wazuh_manager_agent_certificate_names: "{{ [wazuh_hostname] if wazuh_hostname else [] }}"
 
-# How long the certificates are valid
+# How long new certificates are valid. Existing ones are not renewed.
 wazuh_certs_validity_period: "+3650d"
 
 # The certificates to create. You most likely don't need to touch this variable.

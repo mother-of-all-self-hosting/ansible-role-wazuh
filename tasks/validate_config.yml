@@ -43,27 +43,27 @@
     - { "old": "wazuh_dashboard_kibanaserver_username", "new": "<removed> (Wazuh 5 does not allow changing this username)" }
     - { "old": "wazuh_dashboard_indexer_username", "new": "<removed> (Wazuh 5 does not need this)" }
     - { "old": "wazuh_dashboard_indexer_password", "new": "<removed> (Wazuh 5 does not need this)" }
-    - { "old": "wazuh_manager_ossec_xml_replacements", "new": "wazuh_manager_configuration_extension_yaml" }
-    - { "old": "wazuh_manager_ossec_xml_replacements_default", "new": "wazuh_manager_configuration_extension_yaml" }
-    - { "old": "wazuh_manager_ossec_xml_replacements_custom", "new": "wazuh_manager_configuration_extension_yaml" }
-    - { "old": "wazuh_indexer_opensearch_yml", "new": "wazuh_indexer_environment_variables_additional_variables" }
-    - { "old": "wazuh_indexer_opensearch_yml_yaml", "new": "wazuh_indexer_environment_variables_additional_variables" }
-    - { "old": "wazuh_indexer_opensearch_yml_extension", "new": "wazuh_indexer_environment_variables_additional_variables" }
-    - { "old": "wazuh_indexer_opensearch_yml_extension_yaml", "new": "wazuh_indexer_environment_variables_additional_variables" }
+    - { "old": "wazuh_manager_ossec_xml_replacements", "new": "<removed> (use `wazuh_manager_configuration_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_manager_ossec_xml_replacements_default", "new": "<removed> (use `wazuh_manager_configuration_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_manager_ossec_xml_replacements_custom", "new": "<removed> (use `wazuh_manager_configuration_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_indexer_opensearch_yml", "new": "<removed> (use `wazuh_indexer_environment_variables_additional_variables` instead, which has a different format)" }
+    - { "old": "wazuh_indexer_opensearch_yml_yaml", "new": "<removed> (use `wazuh_indexer_environment_variables_additional_variables` instead, which has a different format)" }
+    - { "old": "wazuh_indexer_opensearch_yml_extension", "new": "<removed> (use `wazuh_indexer_environment_variables_additional_variables` instead, which has a different format)" }
+    - { "old": "wazuh_indexer_opensearch_yml_extension_yaml", "new": "<removed> (use `wazuh_indexer_environment_variables_additional_variables` instead, which has a different format)" }
     - { "old": "wazuh_indexer_internal_users_yml", "new": "<removed> (Wazuh 5 manages its users itself)" }
     - { "old": "wazuh_indexer_internal_users_yml_yaml", "new": "<removed> (Wazuh 5 manages its users itself)" }
     - { "old": "wazuh_indexer_internal_users_yml_extension", "new": "<removed> (Wazuh 5 manages its users itself)" }
     - { "old": "wazuh_indexer_internal_users_yml_extension_yaml", "new": "<removed> (Wazuh 5 manages its users itself)" }
     - { "old": "wazuh_indexer_admin_password_salt", "new": "<removed> (Wazuh 5 hashes its passwords itself)" }
     - { "old": "wazuh_indexer_kibanaserver_password_salt", "new": "<removed> (Wazuh 5 hashes its passwords itself)" }
-    - { "old": "wazuh_dashboard_wazuh_yml", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
-    - { "old": "wazuh_dashboard_wazuh_yml_yaml", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
-    - { "old": "wazuh_dashboard_wazuh_yml_extension", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
-    - { "old": "wazuh_dashboard_wazuh_yml_extension_yaml", "new": "wazuh_dashboard_opensearch_dashboards_yml_extension_yaml" }
-    - { "old": "wazuh_certs_yml", "new": "wazuh_manager_agent_certificate_names" }
-    - { "old": "wazuh_certs_yml_yaml", "new": "wazuh_manager_agent_certificate_names" }
-    - { "old": "wazuh_certs_yml_extension", "new": "wazuh_manager_agent_certificate_names" }
-    - { "old": "wazuh_certs_yml_extension_yaml", "new": "wazuh_manager_agent_certificate_names" }
+    - { "old": "wazuh_dashboard_wazuh_yml", "new": "<removed> (use `wazuh_dashboard_opensearch_dashboards_yml_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_dashboard_wazuh_yml_yaml", "new": "<removed> (use `wazuh_dashboard_opensearch_dashboards_yml_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_dashboard_wazuh_yml_extension", "new": "<removed> (use `wazuh_dashboard_opensearch_dashboards_yml_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_dashboard_wazuh_yml_extension_yaml", "new": "<removed> (use `wazuh_dashboard_opensearch_dashboards_yml_extension_yaml` instead, which has a different format)" }
+    - { "old": "wazuh_certs_yml", "new": "<removed> (use `wazuh_manager_agent_certificate_names` instead, which has a different format)" }
+    - { "old": "wazuh_certs_yml_yaml", "new": "<removed> (use `wazuh_manager_agent_certificate_names` instead, which has a different format)" }
+    - { "old": "wazuh_certs_yml_extension", "new": "<removed> (use `wazuh_manager_agent_certificate_names` instead, which has a different format)" }
+    - { "old": "wazuh_certs_yml_extension_yaml", "new": "<removed> (use `wazuh_manager_agent_certificate_names` instead, which has a different format)" }
     - { "old": "wazuh_certs_generator_identifier", "new": "<removed> (certificates are now created without a container)" }
     - { "old": "wazuh_certs_generator_container_image", "new": "<removed> (certificates are now created without a container)" }
     - { "old": "wazuh_certs_generator_container_image_tag", "new": "<removed> (certificates are now created without a container)" }
@@ -136,6 +136,11 @@
     - wazuh_manager_indexer_password
     - wazuh_manager_api_admin_password
     - wazuh_manager_api_internal_client_password
+
+- name: Fail if the initial and maximum heap sizes of the Wazuh indexer differ
+  ansible.builtin.fail:
+    msg: "`wazuh_indexer_opensearch_java_opts` must set `-Xms` and `-Xmx` to the same value, otherwise the indexer does not start."
+  when: wazuh_indexer_enabled | bool and wazuh_indexer_opensearch_java_opts | regex_findall('-Xms([^ ]+)') != wazuh_indexer_opensearch_java_opts | regex_findall('-Xmx([^ ]+)')
 
 - name: Fail if the cookie password of the Wazuh dashboard is too short
   ansible.builtin.fail:

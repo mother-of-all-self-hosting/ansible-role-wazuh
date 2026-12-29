@@ -48,7 +48,7 @@ Here is a synopsis of what a successful run proves. Check the scenario itself fo
 - The running stack is the version the role pins
 - The indexer, the manager and the dashboard are running the configuration this role rendered
 - All five passwords reached the accounts they belong to
-- The dashboard reached the indexer, and its links have the path prefix
+- The dashboard reached the indexer and the manager API, and its links have the path prefix
 - The certificate that the manager presents to agents is valid for the configured hostname
 - The Traefik labels, the additional volumes and the extra container arguments are real
 - The notifications that `configure-wazuh-notifications` sets up are sent
