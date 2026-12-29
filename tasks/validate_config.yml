@@ -79,7 +79,7 @@
     - { "old": "wazuh_manager_syslog_host_bind_port", "new": "<removed> (Wazuh 5 does not receive syslog. Collect it with an agent instead)" }
     - { "old": "wazuh_manager_syslog_port", "new": "<removed> (Wazuh 5 does not receive syslog. Collect it with an agent instead)" }
     - { "old": "wazuh_rules", "new": "<removed> (Wazuh 5 does not support XML rules. Recreate them in the dashboard)" }
-    - { "old": "wazuh_integrations", "new": "<removed> (Wazuh 5 does not support integration scripts. Use notifications in the dashboard)" }
+    - { "old": "wazuh_integrations", "new": "<removed> (Wazuh 5 does not support integration scripts. Use `wazuh_indexer_notification_channels` and `wazuh_indexer_alerting_monitors` instead)" }
     - { "old": "wazuh_manager_container_uid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
     - { "old": "wazuh_manager_container_gid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }
     - { "old": "wazuh_indexer_container_uid", "new": "<removed> (Wazuh 5 needs its containers to start as root)" }

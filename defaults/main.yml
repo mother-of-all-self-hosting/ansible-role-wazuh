@@ -235,6 +235,11 @@ wazuh_indexer_container_health_start_period: "60s"
 #   cluster.max_shards_per_node=2000
 wazuh_indexer_environment_variables_additional_variables: ""
 
+# Notification channels and alerting monitors, which the `configure-wazuh-notifications` tag creates or updates.
+# Channels are identified by their `config_id` and monitors by their `name`. See the docs for an example.
+wazuh_indexer_notification_channels: []
+wazuh_indexer_alerting_monitors: []
+
 # List of systemd services that the indexer systemd service depends on
 wazuh_indexer_systemd_required_services_list: "{{ (wazuh_indexer_systemd_required_services_list_default + wazuh_indexer_systemd_required_services_list_auto + wazuh_indexer_systemd_required_services_list_custom) | unique }}"
 wazuh_indexer_systemd_required_services_list_default: "{{ [devture_systemd_docker_base_docker_service_name] if devture_systemd_docker_base_docker_service_name else [] }}"
