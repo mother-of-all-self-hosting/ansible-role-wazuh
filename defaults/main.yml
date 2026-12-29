@@ -99,6 +99,14 @@ wazuh_manager_api_admin_password: ""
 # The password of the manager API's `wazuh-internal-client` user, which the dashboard connects as
 wazuh_manager_api_internal_client_password: ""
 
+# The secret of an enrollment token that the role creates for agents (16 letters and digits).
+# If empty, the role does not create a token.
+wazuh_manager_enrollment_token_secret: ""
+
+# The address in the token, at which agents reach the manager. If the port is not 1517, add it (e.g. `wazuh.example.com:1234`).
+# The name or IP address has to be in `wazuh_manager_agent_certificate_names`.
+wazuh_manager_enrollment_token_address: "{{ wazuh_manager_agent_certificate_names | first | default('') }}"
+
 wazuh_manager_container_health_cmd: "/var/wazuh-manager/bin/wazuh-manager-control status"
 wazuh_manager_container_health_interval: "15s"
 wazuh_manager_container_health_timeout: "5s"

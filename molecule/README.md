@@ -50,12 +50,9 @@ Here is a synopsis of what a successful run proves. Check the scenario itself fo
 - All five passwords reached the accounts they belong to
 - The dashboard reached the indexer and the manager API, and its links have the path prefix
 - The certificate that the manager presents to agents is valid for the configured hostname
+- An agent can enroll with the token that the role creates
 - The Traefik labels, the additional volumes and the extra container arguments are real
 - The notifications that `configure-wazuh-notifications` sets up are sent
-
-What it does not prove:
-
-- An agent can actually enroll
 
 ## Scenarios
 
