@@ -332,6 +332,31 @@
             - wazuh.molecule.local
             - wazuh.manager
 
+        - name: Read the enrollment token that the role created
+          ansible.builtin.slurp:
+            src: /wazuh/enrollment-token
+          register: wazuh_molecule_enrollment_token
+
+        - name: Start a Wazuh agent with the enrollment token
+          ansible.builtin.command:
+            cmd: >-
+              docker run -d --network=wazuh
+              -e WAZUH_ENROLLMENT_TOKEN={{ wazuh_molecule_enrollment_token.content | b64decode }}
+              docker.io/wazuh/wazuh-agent:{{ wazuh_defaults.wazuh_version }}
+          register: wazuh_molecule_agent
+          changed_when: true
+
+        - name: Wait for the Wazuh agent to enroll and connect
+          ansible.builtin.uri:
+            url: "{{ wazuh_molecule_manager_api_url }}/agents?name=wazuh-agent-{{ wazuh_molecule_agent.stdout[:12] }}&status=active"
+            headers:
+              Authorization: "Bearer {{ wazuh_molecule_manager_token }}"
+            validate_certs: false
+          register: wazuh_molecule_agents
+          until: wazuh_molecule_agents.json.data.total_affected_items | default(0) == 1
+          retries: 24
+          delay: 5
+
         ############################################################
         # The dashboard
         #

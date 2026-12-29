@@ -198,13 +198,25 @@ wazuh_dashboard_opensearch_dashboards_yml_extension_yaml: |
 
 ## Agent enrollment
 
-Agents enroll with a token. To create one, run this command on the server (the container may be named differently, e.g. `mash-wazuh-manager`):
+Agents enroll with a token. To have the role create one, add the following configuration to your `vars.yml` file:
 
-```sh
-docker exec wazuh-manager /var/wazuh-manager/bin/wazuh-manager-authd --create-enrollment-token --address wazuh.example.com --ttl 30d
+```yaml
+# Generate this using `pwgen -s 16 1`, or some other way
+wazuh_manager_enrollment_token_secret: ""
+
+# Only needed if agents do not use `wazuh_hostname` and port 1517
+wazuh_manager_enrollment_token_address: siem.example.com:1234
 ```
 
-Pass it to the agent's installer as `WAZUH_ENROLLMENT_TOKEN`. See the [docs](https://documentation.wazuh.com/current/installation-guide/wazuh-agent/index.html) for more information.
+After running the installation command, the token is in `/wazuh/enrollment-token` on the server (or how you/your playbook specifies the path, e.g. `/mash/wazuh/enrollment-token`). Pass it to the agent's installer as `WAZUH_ENROLLMENT_TOKEN`. See the [docs](https://documentation.wazuh.com/current/installation-guide/wazuh-agent/index.html) for more information.
+
+This token does not expire, and any number of agents can use it. To replace it, change the secret and run the installation command again. Agents that are already enrolled stay enrolled.
+
+To create a token with limits instead, run this command on the server (the container may be named differently, e.g. `mash-wazuh-manager`):
+
+```sh
+docker exec wazuh-manager /var/wazuh-manager/bin/wazuh-manager-authd --create-enrollment-token --address wazuh.example.com --ttl 1d --max-uses 1
+```
 
 ## Centralized configuration (agent.conf)
 

@@ -26,6 +26,7 @@
   with_items:
     - manager.env
     - manager-credentials.env
+    - enrollment-token
     - indexer.env
     - indexer-credentials.env
     - dashboard.env

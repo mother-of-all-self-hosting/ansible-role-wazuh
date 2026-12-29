@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 spatterlight
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Check if the Wazuh enrollment token store exists
+  ansible.builtin.stat:
+    path: "{{ wazuh_data_path }}/manager/etc/enrollment_tokens.json"
+  register: wazuh_enrollment_token_store_stat
+
+- name: Read the Wazuh enrollment token store
+  when: wazuh_enrollment_token_store_stat.stat.exists
+  ansible.builtin.slurp:
+    src: "{{ wazuh_data_path }}/manager/etc/enrollment_tokens.json"
+  register: wazuh_enrollment_token_store_content
+
+- name: Read the fingerprint of the Wazuh root CA
+  community.crypto.x509_certificate_info:
+    path: "{{ wazuh_certs_path }}/root-ca.pem"
+  register: wazuh_enrollment_token_root_ca
+
+- name: Configure the Wazuh enrollment token
+  vars:
+    secret: "{{ wazuh_manager_enrollment_token_secret }}"
+    id: "{{ (secret | hash('sha256'))[:16] }}"
+    fingerprint: "{% for byte in wazuh_enrollment_token_root_ca.public_key_fingerprints.sha256.split(':') %}{{ '%c' % (byte | int(base=16)) }}{% endfor %}"
+    pin: "{{ fingerprint | b64encode(encoding='latin-1') | replace('+', '-') | replace('/', '_') | replace('=', '') }}"
+    description: Created by Ansible from wazuh_manager_enrollment_token_secret
+    store: "{{ wazuh_enrollment_token_store_content.content | b64decode | from_json if wazuh_enrollment_token_store_stat.stat.exists else {'version': 1, 'tokens': []} }}"
+    current: "{{ store.tokens | selectattr('description', 'defined') | selectattr('description', 'equalto', description) | list }}"
+    existing: "{{ current | selectattr('id', 'equalto', id | b64encode | replace('=', '')) | first | default({}) }}"
+    wanted: >-
+      {{ {
+        'id': id | b64encode | replace('=', ''),
+        'secret': secret | b64encode | replace('=', ''),
+        'adr': wazuh_manager_enrollment_token_address,
+        'pin': pin,
+        'ca': none,
+        'created': existing.created | default(now().timestamp()) | int,
+        'expires': 4102444800,
+        'max_uses': 0,
+        'uses': existing.uses | default(0),
+        'revoked': existing.revoked | default(false),
+        'description': description
+      } }}
+  block:
+    - name: Ensure the Wazuh enrollment token is registered
+      when: current != ([wanted] if secret else [])
+      ansible.builtin.copy:
+        content: "{{ store | combine({'tokens': store.tokens | difference(current) + ([wanted] if secret else [])}) | to_json }}"
+        dest: "{{ wazuh_data_path }}/manager/etc/enrollment_tokens.json"
+        mode: "0660"
+        owner: "{{ wazuh_uid }}"
+        group: "{{ wazuh_gid }}"
+
+    - name: Ensure the Wazuh enrollment token is saved
+      when: secret | length > 0
+      ansible.builtin.copy:
+        content: "{{ {'ver': 1, 'adr': wanted.adr, 'pin': pin, 'key': (id ~ secret) | b64encode | replace('=', '')} | to_json(separators=(',', ':')) | b64encode | replace('=', '') }}"
+        dest: "{{ wazuh_base_path }}/enrollment-token"
+        mode: "0600"
+        owner: root
+        group: root
+
+    - name: Ensure the Wazuh enrollment token file does not exist
+      when: secret | length == 0
+      ansible.builtin.file:
+        path: "{{ wazuh_base_path }}/enrollment-token"
+        state: absent

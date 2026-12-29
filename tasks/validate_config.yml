@@ -75,7 +75,7 @@
     - { "old": "wazuh_manager_agent_port", "new": "<removed> (Wazuh 5 agents use `wazuh_manager_agent_https_port`)" }
     - { "old": "wazuh_manager_authd_host_bind_port", "new": "<removed> (Wazuh 5 agents use `wazuh_manager_agent_https_host_bind_port`)" }
     - { "old": "wazuh_manager_authd_port", "new": "<removed> (Wazuh 5 agents use `wazuh_manager_agent_https_port`)" }
-    - { "old": "wazuh_enrollment_password", "new": "<removed> (Wazuh 5 agents enroll with a token)" }
+    - { "old": "wazuh_enrollment_password", "new": "<removed> (Wazuh 5 agents enroll with a token, which `wazuh_manager_enrollment_token_secret` creates)" }
     - { "old": "wazuh_manager_syslog_host_bind_port", "new": "<removed> (Wazuh 5 does not receive syslog. Collect it with an agent instead)" }
     - { "old": "wazuh_manager_syslog_port", "new": "<removed> (Wazuh 5 does not receive syslog. Collect it with an agent instead)" }
     - { "old": "wazuh_rules", "new": "<removed> (Wazuh 5 does not support XML rules. Recreate them in the dashboard)" }
@@ -112,6 +112,7 @@
     - {'name': 'wazuh_manager_indexer_password', when: "{{ wazuh_indexer_enabled | bool or wazuh_manager_enabled | bool }}"}
     - {'name': 'wazuh_manager_api_admin_password', when: "{{ wazuh_manager_enabled }}"}
     - {'name': 'wazuh_manager_api_internal_client_password', when: "{{ wazuh_manager_enabled }}"}
+    - {'name': 'wazuh_manager_enrollment_token_address', when: "{{ wazuh_manager_enabled | bool and wazuh_manager_enrollment_token_secret | length > 0 }}"}
     - {'name': 'wazuh_dashboard_kibanaserver_password', when: "{{ wazuh_dashboard_enabled }}"}
     - {'name': 'wazuh_dashboard_api_password', when: "{{ wazuh_dashboard_enabled }}"}
     - {'name': 'wazuh_dashboard_cookie_password', when: "{{ wazuh_dashboard_enabled }}"}
@@ -136,6 +137,11 @@
     - wazuh_manager_indexer_password
     - wazuh_manager_api_admin_password
     - wazuh_manager_api_internal_client_password
+
+- name: Fail if the secret of the Wazuh enrollment token is invalid
+  ansible.builtin.fail:
+    msg: "`wazuh_manager_enrollment_token_secret` must have exactly 16 letters and digits. Generate it with `pwgen -s 16 1`."
+  when: wazuh_manager_enrollment_token_secret | length > 0 and wazuh_manager_enrollment_token_secret is not match('^[A-Za-z0-9]{16}$')
 
 - name: Fail if the initial and maximum heap sizes of the Wazuh indexer differ
   ansible.builtin.fail:

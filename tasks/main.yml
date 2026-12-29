@@ -30,6 +30,9 @@
     - name: Configure Wazuh agents
       when: wazuh_manager_enabled | bool
       ansible.builtin.include_tasks: "{{ role_path }}/tasks/agent_config.yml"
+    - name: Configure the Wazuh enrollment token
+      when: wazuh_manager_enabled | bool
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/enrollment_token.yml"
 
 - name: Perform Wazuh uninstallation tasks
   when: not wazuh_enabled | bool
