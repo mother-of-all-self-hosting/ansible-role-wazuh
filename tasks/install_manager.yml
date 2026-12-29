@@ -54,11 +54,11 @@
     script: |
       seed() { [ -z "$(ls -A "/seed/$2")" ] || return 0; rm -rf /seed/.tmp; cp -a "$1" /seed/.tmp; mv -T /seed/.tmp "/seed/$2"; }
       seed /var/wazuh-manager/api/configuration api_configuration
-      seed /var/wazuh-manager/data data
       seed /var/wazuh-manager/logs logs
       seed /var/wazuh-manager/queue queue
       seed /var/wazuh-manager/var/multigroups var_multigroups
       seed /etc/wazuh-manager etc
+      seed /var/wazuh-manager/data data
   ansible.builtin.command:
     cmd: >-
       {{ devture_systemd_docker_base_host_command_docker }} run --rm --name={{ wazuh_manager_identifier }}-seed
@@ -72,7 +72,7 @@
       --entrypoint=/bin/bash
       {{ wazuh_manager_container_image }}
       -ec {{ script | quote }}
-    creates: "{{ wazuh_data_path }}/manager/etc/wazuh-manager.conf"
+    creates: "{{ wazuh_data_path }}/manager/data/ruleset"
 
 - name: Ensure Wazuh manager configuration is installed
   ansible.builtin.template:
